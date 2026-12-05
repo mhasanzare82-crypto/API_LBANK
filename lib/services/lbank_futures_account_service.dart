@@ -69,7 +69,7 @@ class LbankFuturesAccountService {
             },
             body: jsonEncode(body),
           )
-          .timeout(const Duration(seconds: 20));
+          .timeout(const Duration(minutes: 2));
     } on TimeoutException {
       throw const LbankAccountException(
         'مهلت پاسخ LBank تمام شد. اتصال اینترنت را بررسی کنید.',
