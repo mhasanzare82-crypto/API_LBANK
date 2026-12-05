@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feature/lbank-futures-secure-foundation
+      - feature/manual-futures-trading-v2
   pull_request:
     branches:
       - main
