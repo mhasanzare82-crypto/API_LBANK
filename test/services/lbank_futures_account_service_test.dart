@@ -72,16 +72,17 @@ void main() {
     }
 
     expect(failure, isNotNull);
-    expect(failure!.kind, LbankAccountFailure.gatewayRejected);
-    expect(failure.httpStatus, 403);
-    expect(failure.stage, 'خواندن حساب Perpetual Futures');
-    expect(failure.contentType, contains('text/html'));
-    expect(failure.server, 'cloudflare');
-    expect(failure.cfRay, 'test-ray-id');
-    expect(failure.responsePreview, contains('Access denied'));
-    expect(failure.responsePreview, contains('Forbidden'));
-    expect(failure.responsePreview, isNot(contains('test-api-key')));
-    expect(failure.responsePreview, isNot(contains('test-secret-key')));
+    final error = failure!;
+    expect(error.kind, LbankAccountFailure.gatewayRejected);
+    expect(error.httpStatus, 403);
+    expect(error.stage, 'خواندن حساب Perpetual Futures');
+    expect(error.contentType, contains('text/html'));
+    expect(error.server, 'cloudflare');
+    expect(error.cfRay, 'test-ray-id');
+    expect(error.responsePreview, contains('Access denied'));
+    expect(error.responsePreview, contains('Forbidden'));
+    expect(error.responsePreview, isNot(contains('test-api-key')));
+    expect(error.responsePreview, isNot(contains('test-secret-key')));
 
     service.close();
   });
