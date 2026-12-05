@@ -60,7 +60,7 @@ class LbankFuturesAccountService {
       response = await _client
           .post(
             Uri.parse('$_baseUrl$_accountPath'),
-            headers: const {
+            headers: {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
               'timestamp': timestamp,
