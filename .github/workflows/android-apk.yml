@@ -7,6 +7,7 @@ on:
       - main
       - feature/lbank-futures-secure-foundation
       - feature/manual-futures-trading-v2
+      - fix/futures-403-diagnostics
   pull_request:
     branches:
       - main
