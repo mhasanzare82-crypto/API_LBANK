@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'lbank_account_verification_page.dart';
 import 'lbank_connection_page.dart';
+import 'lbank_spot_account_page.dart';
 import 'markets_page.dart';
 import 'manual_trade_page.dart';
 
@@ -98,6 +99,19 @@ class DashboardPage extends StatelessWidget {
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => const MarketsPage()),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.account_balance_wallet_outlined),
+                    title: const Text('حساب Spot'),
+                    subtitle: const Text('اتصال خصوصی و موجودی واقعی دارایی‌ها'),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const LbankSpotAccountPage(),
+                      ),
                     ),
                   ),
                   const Divider(height: 1),
