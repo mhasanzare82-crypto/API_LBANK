@@ -280,8 +280,53 @@ class LbankFuturesAccountService {
         );
       }
     }
-    if (preview.length > 600) preview = preview.substring(0, 600) + '…';
+    if (preview.length > 600) preview = '${preview.substring(0, 600)}…';
     return preview;
+  }
+
+  LbankAccountException _mapApiError(
+    String? code,
+    String message,
+    int httpStatus,
+  ) {
+    final detail = message.isEmpty ? 'بدون توضیح از طرف سرور' : message;
+    switch (code) {
+      case '1710016':
+      case '1710014':
+        return LbankAccountException(
+          'IP مجاز نیست (کد $code). IP خروجی اینترنت فعلی را در فهرست مجاز API در LBank ثبت کنید.',
+          kind: LbankAccountFailure.ipNotAllowed,
+          apiCode: code,
+          httpStatus: httpStatus,
+        );
+      case '1710003':
+      case '1710020':
+      case '1710008':
+      case '1710022':
+        return LbankAccountException(
+          'API Key یا امضای درخواست معتبر نیست (کد $code): $detail',
+          kind: LbankAccountFailure.invalidCredentials,
+          apiCode: code,
+          httpStatus: httpStatus,
+        );
+      case '1710004':
+      case '1710015':
+      case '1710018':
+      case '1710023':
+        return LbankAccountException(
+          'مجوز لازم برای خواندن حساب Futures فعال نیست (کد $code): $detail',
+          kind: LbankAccountFailure.permissionDenied,
+          apiCode: code,
+          httpStatus: httpStatus,
+        );
+      default:
+        return LbankAccountException(
+          'LBank درخواست خصوصی را نپذیرفت. کد: ${code ?? 'نامشخص'}؛ $detail (HTTP $httpStatus)',
+          kind: LbankAccountFailure.apiRejected,
+          apiCode: code,
+          httpStatus: httpStatus,
+        );
+    }
   }
 
   void close() => _client.close();
