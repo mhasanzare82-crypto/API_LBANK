@@ -139,7 +139,7 @@ class LbankFuturesAccountService {
     try {
       response = await _client
           .get(Uri.parse('$_baseUrl$_timePath'))
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(minutes: 2));
     } on TimeoutException {
       throw const LbankAccountException(
         'دریافت زمان رسمی سرور LBank بیش از ۱۵ ثانیه طول کشید.',
