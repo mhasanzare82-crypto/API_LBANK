@@ -63,6 +63,9 @@ class LbankFuturesAccountService {
             headers: const {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
+              'timestamp': timestamp,
+              'signature_method': 'HmacSHA256',
+              'echostr': echostr,
             },
             body: jsonEncode(body),
           )
