@@ -54,8 +54,8 @@ class LbankFuturesMarketService {
     ).replace(queryParameters: {'productGroup': productGroup});
 
     final responses = await Future.wait([
-      _client.get(instrumentUri).timeout(const Duration(seconds: 15)),
-      _client.get(marketUri).timeout(const Duration(seconds: 15)),
+      _client.get(instrumentUri).timeout(const Duration(minutes: 2)),
+      _client.get(marketUri).timeout(const Duration(minutes: 2)),
     ]);
 
     final instrumentsJson = _decodeList(responses[0]);
