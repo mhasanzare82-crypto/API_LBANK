@@ -20,16 +20,16 @@ class _FuturesDemoPageState extends State<FuturesDemoPage> {
   final notional=q*px, margin=notional/_leverage, fee=notional*FuturesDemoStore.takerFeeRate;
   if(margin+fee>_store.freeBalance(_tickers)){_notify('موجودی آزاد دمو کافی نیست.');return;}
   final id=DateTime.now().microsecondsSinceEpoch.toString();
-  final order=DemoOrder(id:id,symbol:t.symbol,side:_side,type:_type,quantity:q,price:px,leverage:_leverage,status:_type==DemoOrderType.market?DemoOrderStatus.filled:DemoOrderStatus.open,createdAt:DateTime.now().millisecondsSinceEpoch);
+  final order=DemoOrder(id:id,symbol:t.symbol,side:_side,type:_type,quantity:q,price:px,leverage:_leverage,status:_type==DemoOrderType.market?DemoOrderStatus.filled:DemoOrderStatus.open,createdAt:DateTime.now().millisecondsSinceEpoch,takeProfit:_num(_tp)>0?_num(_tp):null,stopLoss:_num(_sl)>0?_num(_sl):null);
   _store.orders.insert(0,order);
-  if(_type==DemoOrderType.market){_store.feesPaid+=fee;_store.positions.add(DemoPosition(id:id,symbol:t.symbol,side:_side,quantity:q,entryPrice:px,leverage:_leverage,margin:margin,openedAt:order.createdAt,takeProfit:_num(_tp)>0?_num(_tp):null,stopLoss:_num(_sl)>0?_num(_sl):null));}
+  if(_type==DemoOrderType.market){_store.feesPaid+=fee;_store.positions.add(DemoPosition(id:id,symbol:t.symbol,side:_side,quantity:q,entryPrice:px,leverage:_leverage,margin:margin,openedAt:order.createdAt,takeProfit:order.takeProfit,stopLoss:order.stopLoss));}
   await _store.save();if(mounted)setState((){});_notify(_type==DemoOrderType.market?'موقعیت دمو باز شد؛ هیچ سفارشی به LBank ارسال نشد.':'سفارش Limit دمو ثبت شد؛ فقط در برنامه ذخیره شد.');
  }
  Future<void> _cancel(DemoOrder o) async {o.status=DemoOrderStatus.cancelled;await _store.save();setState((){});}
  Future<void> _closePosition(DemoPosition p,[double? part]) async {
   final t=_tickers[p.symbol];if(t==null)return;final qty=(part??p.quantity).clamp(0,p.quantity).toDouble();if(qty<=0)return;
-  final pnl=p.unrealized(t.mark>0?t.mark:t.last)*(qty/p.quantity);final fee=qty*(t.last)*FuturesDemoStore.takerFeeRate;
-  _store.realizedPnl+=pnl;_store.feesPaid+=fee;p.quantity-=qty;if(p.quantity<1e-10)_store.positions.remove(p);
+  final oldQuantity=p.quantity;final pnl=p.unrealized(t.mark>0?t.mark:t.last)*(qty/oldQuantity);final fee=qty*(t.last)*FuturesDemoStore.takerFeeRate;
+  _store.realizedPnl+=pnl;_store.feesPaid+=fee;p.margin*=((oldQuantity-qty)/oldQuantity);p.quantity-=qty;if(p.quantity<1e-10)_store.positions.remove(p);
   await _store.save();if(mounted)setState((){});_notify('موقعیت دمو بسته شد؛ PnL: ${_money(pnl-fee)} USDT');
  }
  void _checkTriggers(DemoTicker t){
@@ -49,7 +49,7 @@ class _FuturesDemoPageState extends State<FuturesDemoPage> {
   final margin=o.quantity*o.price/o.leverage,fee=o.quantity*o.price*FuturesDemoStore.takerFeeRate;
   if(margin+fee>_store.freeBalance(_tickers)){o.status=DemoOrderStatus.cancelled;await _store.save();if(mounted)setState((){});return;}
   o.status=DemoOrderStatus.filled;_store.feesPaid+=fee;
-  _store.positions.add(DemoPosition(id:o.id,symbol:o.symbol,side:o.side,quantity:o.quantity,entryPrice:o.price,leverage:o.leverage,margin:margin,openedAt:DateTime.now().millisecondsSinceEpoch));
+  _store.positions.add(DemoPosition(id:o.id,symbol:o.symbol,side:o.side,quantity:o.quantity,entryPrice:o.price,leverage:o.leverage,margin:margin,openedAt:DateTime.now().millisecondsSinceEpoch,takeProfit:o.takeProfit,stopLoss:o.stopLoss));
   await _store.save();if(mounted)setState((){});_notify('سفارش Limit دمو در موتور محلی اجرا شد.');
  }
  @override Widget build(BuildContext context){
