@@ -18,6 +18,7 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
   final List<DiagnosticStageResult> _results = [];
   bool _runningPublic = false;
   bool _runningPrivate = false;
+  bool _runningIp = false;
   bool _hasCredentials = false;
   DateTime? _reportStartedAt;
 
@@ -61,6 +62,17 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
       }
     } finally {
       if (mounted) setState(() => _runningPublic = false);
+    }
+  }
+
+  Future<void> _runEgressIp() async {
+    if (_runningIp || _runningPrivate || _runningPublic) return;
+    setState(() => _runningIp = true);
+    try {
+      final result = await _service.runEgressIp();
+      if (mounted) setState(() => _results.add(result));
+    } finally {
+      if (mounted) setState(() => _runningIp = false);
     }
   }
 
@@ -154,7 +166,7 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
 
   @override
   Widget build(BuildContext context) {
-    final busy = _runningPublic || _runningPrivate;
+    final busy = _runningPublic || _runningPrivate || _runningIp;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -175,7 +187,7 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
               child: Padding(
                 padding: EdgeInsets.all(14),
                 child: Text(
-                  'این صفحه مستقل از بازار و Spot است. آزمایش‌های عمومی فقط اطلاعات را می‌خوانند. درخواست خصوصی حساب فقط با فشردن دکمه جداگانه ارسال می‌شود. هیچ سفارش، انتقال یا برداشت انجام نمی‌شود.',
+                  'این صفحه مستقل از بازار و Spot است. دریافت نمادها جداگانه بررسی می‌شود و آزمایش اتصال حساب فقط مسیر خصوصی را می‌سنجد. تشخیص IP از یک سرویس عمومی فقط برای مقایسه با IPهای مجاز API Key است؛ درخواست‌های LBank همچنان مستقیم ارسال می‌شوند. هیچ سفارش، انتقال یا برداشتی انجام نمی‌شود.',
                 ),
               ),
             ),
@@ -184,6 +196,12 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
               onPressed: busy ? null : _runPublicSuite,
               icon: const Icon(Icons.network_check),
               label: Text(_runningPublic ? 'در حال اجرای آزمایش‌های عمومی...' : 'اجرای آزمایش‌های شبکه و API عمومی'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: busy ? null : _runEgressIp,
+              icon: const Icon(Icons.public),
+              label: Text(_runningIp ? 'در حال تشخیص IP خروجی...' : 'تشخیص IP عمومی خروجی دستگاه'),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
