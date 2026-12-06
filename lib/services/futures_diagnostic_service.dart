@@ -693,7 +693,29 @@ class FuturesDiagnosticService {
       return 'HTTP 403 با پاسخ HTML؛ درخواست در لایه HTTP رد شده است. این پاسخ به‌تنهایی خطای API Key یا امضا را اثبات نمی‌کند.';
     }
     if (decoded == null) return 'پاسخ JSON معتبر نیست (HTTP $status).';
-    return 'پاسخ خصوصی ناموفق است؛ API error_code: ${code ?? 'نامشخص'} (HTTP $status).';
+    final meaning = _apiErrorDescription(code);
+    return 'پاسخ خصوصی ناموفق است؛ API error_code: ${code ?? 'نامشخص'}${meaning == null ? '' : ' — $meaning'} (HTTP $status).';
+  }
+
+  String? _apiErrorDescription(String? code) {
+    const descriptions = {
+      '65': 'IP مجاز برای این API Key پذیرفته نشده است.',
+      '10001': 'همگام‌سازی احراز هویت ناموفق است.',
+      '10002': 'پارامترهای احراز هویت ناقص‌اند.',
+      '10003': 'اعتبارسنجی احراز هویت یا امضا ناموفق است.',
+      '10004': 'درخواست از دید سرور منقضی یا Timeout شده است.',
+      '10005': 'پارامتر نامعتبر است.',
+      '10006': 'مسیر API برای این دسترسی باز نیست.',
+      '10007': 'احراز هویت ناموفق است.',
+      '10008': 'API Key در سامانه پیدا نشد.',
+      '10009': 'API Key مجوز لازم برای این endpoint را ندارد.',
+      '10010': 'امضای درخواست نامعتبر است.',
+      '10011': 'درخواست تکراری تشخیص داده شده است.',
+      '10012': 'محدودیت تعداد درخواست رعایت نشده است.',
+      '176': 'API Key نامعتبر است.',
+      '177': 'API Key منقضی شده است.',
+    };
+    return descriptions[code];
   }
 
   void close() => _client.close();
