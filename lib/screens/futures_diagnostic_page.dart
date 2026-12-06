@@ -43,6 +43,7 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
       _service.runDns,
       _service.runTls,
       _service.runPublicTime,
+      _service.runTimestampCheck,
       _service.runInstrumentList,
       _service.runMarketData,
       _service.runBtcSymbol,
