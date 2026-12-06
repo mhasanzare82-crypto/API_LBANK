@@ -4,19 +4,22 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../security/lbank_contract_signer.dart';
+import 'lbank_network_client.dart';
 
 /// Read-only LBank Spot account query. No trading or transfer endpoints exist here.
 class LbankSpotAccountService {
   LbankSpotAccountService({
     http.Client? client,
     LbankContractSigner signer = const LbankContractSigner(),
-  })  : _client = client ?? http.Client(),
+  })  : _client = client ?? LbankNetworkClient.shared,
+        _ownsClient = client != null,
         _signer = signer;
 
   static const _endpoint =
       'https://api.lbkex.com/v2/supplement/user_info_account.do';
 
   final http.Client _client;
+  final bool _ownsClient;
   final LbankContractSigner _signer;
 
   Future<LbankSpotAccount> fetchAccount({
@@ -123,7 +126,9 @@ class LbankSpotAccountService {
     );
   }
 
-  void close() => _client.close();
+  void close() {
+    if (_ownsClient) _client.close();
+  }
 }
 
 class LbankSpotException implements Exception {
