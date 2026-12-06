@@ -130,12 +130,12 @@ class FuturesDiagnosticService {
   }
 
   Future<DiagnosticStageResult> runInstrumentList() async {
-    return _publicGet('05', 'فهرست قراردادهای SwapU', '/cfd/openApi/v1/pub/instrument',
+    return _publicGet('06', 'فهرست قراردادهای SwapU', '/cfd/openApi/v1/pub/instrument',
       query: {'productGroup': productGroup});
   }
 
   Future<DiagnosticStageResult> runMarketData() async {
-    return _publicGet('06', 'اطلاعات عمومی بازار', '/cfd/openApi/v1/pub/marketData',
+    return _publicGet('07', 'اطلاعات عمومی بازار', '/cfd/openApi/v1/pub/marketData',
       query: {'productGroup': productGroup});
   }
 
@@ -155,7 +155,7 @@ class FuturesDiagnosticService {
       final symbol = rows.map((row) => (row['symbol'] ?? '').toString().toUpperCase())
           .firstWhere((value) => value.replaceAll(RegExp(r'[._-]'), '') == 'BTCUSDT', orElse: () => '');
       if (symbol.isEmpty) {
-        return _stage('07', 'بررسی نماد BTCUSDT.P', started, status: DiagnosticStatus.warning,
+        return _stage('08', 'بررسی نماد BTCUSDT.P', started, status: DiagnosticStatus.warning,
           summary: 'درخواست موفق بود، اما نماد BTCUSDT در فهرست قراردادها پیدا نشد.',
           requestUrl: response.request?.url.toString(),
           httpStatus: response.statusCode,
@@ -196,7 +196,7 @@ class FuturesDiagnosticService {
       const DiagnosticCheck(id: 'AUTH-004', name: 'Credentials are not written to diagnostic logs', status: DiagnosticStatus.pass),
     ];
     final ok = validKey && validSecret;
-    return _stage('08', 'بررسی محلی کلیدهای API', started,
+    return _stage('09', 'بررسی محلی کلیدهای API', started,
       status: ok ? DiagnosticStatus.pass : DiagnosticStatus.fail,
       summary: ok ? 'هر دو مقدار در حافظه برنامه موجودند؛ اعتبار سمت LBank هنوز بررسی نشده است.' : 'یکی از کلیدهای موردنیاز خالی است.',
       checks: checks);
@@ -208,7 +208,7 @@ class FuturesDiagnosticService {
   }) async {
     final started = DateTime.now();
     if (apiKey.trim().isEmpty || secretKey.isEmpty) {
-      return _stage('09', 'درخواست خصوصی حساب Futures', started, status: DiagnosticStatus.blocked,
+      return _stage('10', 'درخواست خصوصی حساب Futures', started, status: DiagnosticStatus.blocked,
         summary: 'کلیدهای API ذخیره نشده‌اند.',
         checks: [const DiagnosticCheck(id: 'PRV-001', name: 'Credentials available', status: DiagnosticStatus.blocked)]);
     }
