@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/futures_diagnostic_models.dart';
 import '../security/lbank_contract_signer.dart';
+import 'lbank_network_client.dart';
 
 /// Read-only diagnostics for LBank Contract API V2 (SwapU / USDT).
 /// This service never calls order, transfer, deposit, or withdrawal endpoints.
@@ -13,7 +14,8 @@ class FuturesDiagnosticService {
   FuturesDiagnosticService({
     http.Client? client,
     LbankContractSigner signer = const LbankContractSigner(),
-  })  : _client = client ?? http.Client(),
+  })  : _client = client ?? LbankNetworkClient.shared,
+        _ownsClient = client != null,
         _signer = signer;
 
   static const host = 'lbkperp.lbank.com';
@@ -23,6 +25,7 @@ class FuturesDiagnosticService {
   static const timeout = Duration(seconds: 120);
 
   final http.Client _client;
+  final bool _ownsClient;
   final LbankContractSigner _signer;
   int? _serverTimestamp;
 
@@ -536,5 +539,7 @@ class FuturesDiagnosticService {
     return descriptions[code];
   }
 
-  void close() => _client.close();
+  void close() {
+    if (_ownsClient) _client.close();
+  }
 }
