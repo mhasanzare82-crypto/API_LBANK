@@ -42,7 +42,46 @@ void main() {
     service.close();
   });
 
-  test('preserves safe diagnostics for an HTML HTTP 403 response', () async {
+  test('preserves diagnostics when the public server-time endpoint returns HTML 403', () async {
+    final client = _FakeClient([
+      http.Response(
+        '<html><title>Public endpoint denied</title><body>Forbidden</body></html>',
+        403,
+        headers: {
+          'content-type': 'text/html; charset=UTF-8',
+          'server': 'cloudflare',
+          'cf-ray': 'public-test-ray',
+        },
+      ),
+    ]);
+    final service = LbankFuturesAccountService(client: client);
+
+    LbankAccountException? failure;
+    try {
+      await service.testConnection(
+        apiKey: 'test-api-key',
+        secretKey: 'test-secret-key',
+      );
+    } on LbankAccountException catch (error) {
+      failure = error;
+    }
+
+    expect(failure, isNotNull);
+    final error = failure!;
+    expect(error.kind, LbankAccountFailure.gatewayRejected);
+    expect(error.httpStatus, 403);
+    expect(error.stage, 'دریافت زمان سرور');
+    expect(error.contentType, contains('text/html'));
+    expect(error.server, 'cloudflare');
+    expect(error.cfRay, 'public-test-ray');
+    expect(error.responsePreview, contains('Public endpoint denied'));
+    expect(client.requests, hasLength(1));
+    expect(client.requests.single.url.path, '/cfd/openApi/v1/pub/getTime');
+
+    service.close();
+  });
+
+  test('preserves safe diagnostics for an HTML HTTP 403 response from the private account endpoint', () async {
     final client = _FakeClient([
       http.Response(
         '{"success":true,"result":"true","error_code":0,"data":$serverTimestamp}',
@@ -55,7 +94,7 @@ void main() {
         headers: {
           'content-type': 'text/html; charset=UTF-8',
           'server': 'cloudflare',
-          'cf-ray': 'test-ray-id',
+          'cf-ray': 'private-test-ray',
         },
       ),
     ]);
@@ -78,7 +117,7 @@ void main() {
     expect(error.stage, 'خواندن حساب Perpetual Futures');
     expect(error.contentType, contains('text/html'));
     expect(error.server, 'cloudflare');
-    expect(error.cfRay, 'test-ray-id');
+    expect(error.cfRay, 'private-test-ray');
     expect(error.responsePreview, contains('Access denied'));
     expect(error.responsePreview, contains('Forbidden'));
     expect(error.responsePreview, isNot(contains('test-api-key')));
