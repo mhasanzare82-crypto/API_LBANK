@@ -341,7 +341,9 @@ class FuturesDiagnosticService {
           const DiagnosticCheck(id: 'PRV-REQ-02', name: 'JSON request content type', status: DiagnosticStatus.pass, details: 'application/json'),
           DiagnosticCheck(id: 'PRV-REQ-03', name: 'Timestamp header/body consistency', status: body['timestamp'] == timestamp ? DiagnosticStatus.pass : DiagnosticStatus.fail),
           DiagnosticCheck(id: 'PRV-REQ-04', name: 'Signature method header/body consistency', status: body['signature_method'] == 'HmacSHA256' ? DiagnosticStatus.pass : DiagnosticStatus.fail),
-          DiagnosticCheck(id: 'PRV-REQ-05', name: 'echostr format', status: RegExp(r'^[A-Za-z0-9]{30,40}
+          DiagnosticCheck(id: 'PRV-REQ-05', name: 'echostr format', status: echostr.length >= 30 && echostr.length <= 40 && RegExp(r'^[A-Za-z0-9]+').hasMatch(echostr) ? DiagnosticStatus.pass : DiagnosticStatus.fail),
+          DiagnosticCheck(id: 'PRV-REQ-06', name: 'HMAC-SHA256 signature format', status: sign.length == 64 && RegExp(r'^[a-f0-9]+').hasMatch(sign) ? DiagnosticStatus.pass : DiagnosticStatus.fail),
+          DiagnosticCheck(id: 'PRV-001', name: 'HTTP response', status: httpOk ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: 'HTTP ${response.statusCode}'),
           DiagnosticCheck(id: 'PRV-002', name: 'JSON response', status: jsonValid ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: jsonValid ? 'Valid JSON' : 'Non-JSON response'),
           DiagnosticCheck(id: 'PRV-003', name: 'API authentication/business result', status: success ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: 'API error_code: ${apiCode ?? 'not available'}'),
           DiagnosticCheck(id: 'PRV-004', name: 'Account data object', status: dataPresent ? DiagnosticStatus.pass : DiagnosticStatus.warning, details: dataPresent ? 'Data object received' : 'API accepted the request but data is absent or not an object'),
