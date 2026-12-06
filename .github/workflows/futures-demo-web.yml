@@ -1,0 +1,58 @@
+name: Futures Demo Web Preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/lbank-futures-demo-trading
+    paths:
+      - "web/**"
+      - ".github/workflows/futures-demo-web.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: futures-demo-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Validate lightweight web preview
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate HTML and JavaScript
+        shell: bash
+        run: |
+          test -s web/index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("web/index.html").read_text(encoding="utf-8")
+          assert "<html" in html.lower() and "</html>" in html.lower()
+          scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
+          assert scripts, "No inline application script found"
+          Path("/tmp/futures-demo.js").write_text("\n".join(scripts), encoding="utf-8")
+          print("HTML structure and application script found")
+          PY
+          node --check /tmp/futures-demo.js
+      - name: Prepare Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  deploy:
+    name: Deploy preview to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
