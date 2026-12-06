@@ -288,7 +288,7 @@ class FuturesDiagnosticService {
       final summary = status == DiagnosticStatus.pass
           ? 'پاسخ خصوصی حساب دریافت و ساختار داده تأیید شد.'
           : _privateFailureSummary(response.statusCode, _header(response, 'content-type'), apiCode, decoded);
-      return _stage('09', 'درخواست خصوصی حساب Futures', started,
+      return _stage('10', 'درخواست خصوصی حساب Futures', started,
         status: status,
         summary: summary,
         requestUrl: response.request?.url.toString(),
@@ -306,10 +306,10 @@ class FuturesDiagnosticService {
           DiagnosticCheck(id: 'PRV-004', name: 'Account data object', status: dataPresent ? DiagnosticStatus.pass : DiagnosticStatus.fail),
         ]);
     } on TimeoutException {
-      return _stage('09', 'درخواست خصوصی حساب Futures', started, status: DiagnosticStatus.fail, summary: 'درخواست خصوصی پس از ۱۲۰ ثانیه Timeout شد.',
+      return _stage('10', 'درخواست خصوصی حساب Futures', started, status: DiagnosticStatus.fail, summary: 'درخواست خصوصی پس از ۱۲۰ ثانیه Timeout شد.',
         checks: [const DiagnosticCheck(id: 'PRV-001', name: 'Private account request', status: DiagnosticStatus.fail, details: 'TimeoutException')]);
     } catch (error) {
-      return _stage('09', 'درخواست خصوصی حساب Futures', started, status: DiagnosticStatus.fail, summary: _safeError(error),
+      return _stage('10', 'درخواست خصوصی حساب Futures', started, status: DiagnosticStatus.fail, summary: _safeError(error),
         checks: [DiagnosticCheck(id: 'PRV-001', name: 'Private account request', status: DiagnosticStatus.fail, details: _safeError(error))]);
     }
   }
