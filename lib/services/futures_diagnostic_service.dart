@@ -279,6 +279,9 @@ class FuturesDiagnosticService {
     try {
       final response = await _client.get(uri, headers: const {'Accept': 'application/json'}).timeout(timeout);
       final decoded = _decodeOrNull(response.body);
+      if (path == '/cfd/openApi/v1/pub/getTime') {
+        _serverTimestamp = _extractTimestamp(decoded);
+      }
       final httpOk = response.statusCode >= 200 && response.statusCode < 300;
       final jsonOk = decoded != null;
       final success = decoded is Map
@@ -388,7 +391,7 @@ class FuturesDiagnosticService {
 
   String _preview(String body) {
     final safe = body
-        .replaceAll(RegExp(r'(?i)(api[_-]?key|secret[_-]?key|sign|signature)\s*[:=]\s*[^&,\s<]+'), r'$1=[REDACTED]')
+        .replaceAll(RegExp(r'(api[_-]?key|secret[_-]?key|sign|signature)\s*[:=]\s*[^&,\s<]+', caseSensitive: false), r'$1=[REDACTED]')
         .replaceAll(RegExp(r'<[^>]*>'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
