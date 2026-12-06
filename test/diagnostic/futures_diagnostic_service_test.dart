@@ -196,8 +196,8 @@ void main() {
     expect(body['api_key'], 'sample-key');
     expect(body['asset'], 'USDT');
     expect(body['productGroup'], 'SwapU');
-    expect(body['sign'], matches(RegExp(r'^[a-f0-9]+')));
     expect((body['sign'] as String).length, 64);
+    expect((body['sign'] as String).codeUnits.every((unit) => (unit >= 48 && unit <= 57) || (unit >= 97 && unit <= 102)), isTrue);
     expect(result.checks.any((c) => c.id == 'PRV-REQ-06' && c.status == DiagnosticStatus.pass), isTrue);
     service.close();
   });
@@ -219,7 +219,8 @@ void main() {
     service.close();
   });
 
-  final now = DateTime.now();
+  test('report finds the first failed stage', () {
+    final now = DateTime.now();
     final report = DiagnosticReport(startedAt: now, results: [
       DiagnosticStageResult(
         stageId: '01',
