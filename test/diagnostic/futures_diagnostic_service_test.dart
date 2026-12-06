@@ -3,10 +3,27 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:exm1/models/futures_diagnostic_models.dart';
+import 'package:exm1/models/futures_diagnostic_catalog.dart';
 import 'package:exm1/services/futures_diagnostic_service.dart';
 import 'package:exm1/security/lbank_contract_signer.dart';
 
 void main() {
+  test('diagnostic catalogue contains exactly 15 stages and 200 unique checks', () {
+    expect(FuturesDiagnosticCatalog.stageTitles, hasLength(15));
+    expect(FuturesDiagnosticCatalog.tests, hasLength(200));
+    expect(FuturesDiagnosticCatalog.tests.map((t) => t.id).toSet(), hasLength(200));
+    for (var stage = 1; stage <= 15; stage++) {
+      final id = stage.toString().padLeft(2, '0');
+      expect(FuturesDiagnosticCatalog.countForStage(id), greaterThan(0));
+    }
+  });
+
+  test('diagnostic check identifiers are sequential from 001 to 200', () {
+    for (var index = 0; index < FuturesDiagnosticCatalog.tests.length; index++) {
+      expect(FuturesDiagnosticCatalog.tests[index].id, (index + 1).toString().padLeft(3, '0'));
+    }
+  });
+
   test('configuration stage preserves the V2 read-only contract', () async {
     final service = FuturesDiagnosticService(client: _FakeClient([]));
     final result = await service.runConfiguration();
