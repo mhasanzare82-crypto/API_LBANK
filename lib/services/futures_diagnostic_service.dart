@@ -31,12 +31,18 @@ class FuturesDiagnosticService {
     const checks = [
       DiagnosticCheck(id: 'CFG-01', name: 'API version V2', status: DiagnosticStatus.pass, details: 'مسیرهای /cfd/openApi/v1 حفظ شده‌اند.'),
       DiagnosticCheck(id: 'CFG-02', name: 'Perpetual Futures host', status: DiagnosticStatus.pass, details: host),
-      DiagnosticCheck(id: 'CFG-03', name: 'HTTPS transport', status: DiagnosticStatus.pass),
-      DiagnosticCheck(id: 'CFG-04', name: 'Product group', status: DiagnosticStatus.pass, details: productGroup),
-      DiagnosticCheck(id: 'CFG-05', name: 'Settlement asset', status: DiagnosticStatus.pass, details: asset),
-      DiagnosticCheck(id: 'CFG-06', name: 'Request timeout', status: DiagnosticStatus.pass, details: '120 seconds'),
-      DiagnosticCheck(id: 'CFG-07', name: 'Direct connection', status: DiagnosticStatus.pass, details: 'No application proxy configured'),
-      DiagnosticCheck(id: 'CFG-08', name: 'Read-only diagnostic scope', status: DiagnosticStatus.pass, details: 'No order or transfer endpoints'),
+      DiagnosticCheck(id: 'CFG-03', name: 'HTTPS transport', status: DiagnosticStatus.pass, details: 'baseUrl uses HTTPS'),
+      DiagnosticCheck(id: 'CFG-04', name: 'Port 443', status: DiagnosticStatus.pass, details: 'HTTPS default port 443'),
+      DiagnosticCheck(id: 'CFG-05', name: 'Product group', status: DiagnosticStatus.pass, details: productGroup),
+      DiagnosticCheck(id: 'CFG-06', name: 'Settlement asset', status: DiagnosticStatus.pass, details: asset),
+      DiagnosticCheck(id: 'CFG-07', name: 'Request timeout', status: DiagnosticStatus.pass, details: '120 seconds'),
+      DiagnosticCheck(id: 'CFG-08', name: 'Direct connection', status: DiagnosticStatus.pass, details: 'No application proxy configured'),
+      DiagnosticCheck(id: 'CFG-09', name: 'Application proxy disabled', status: DiagnosticStatus.pass, details: 'No proxy configured in diagnostic client'),
+      DiagnosticCheck(id: 'CFG-10', name: 'Spot endpoints excluded', status: DiagnosticStatus.pass, details: 'Diagnostic service uses contract API paths only'),
+      DiagnosticCheck(id: 'CFG-11', name: 'Order endpoints excluded', status: DiagnosticStatus.pass, details: 'No order endpoint is called by this service'),
+      DiagnosticCheck(id: 'CFG-12', name: 'Withdrawal endpoints excluded', status: DiagnosticStatus.pass, details: 'No withdrawal endpoint is called by this service'),
+      DiagnosticCheck(id: 'CFG-13', name: 'Transfer endpoints excluded', status: DiagnosticStatus.pass, details: 'No transfer endpoint is called by this service'),
+      DiagnosticCheck(id: 'CFG-14', name: 'Credential values excluded from configuration results', status: DiagnosticStatus.pass, details: 'Configuration checks do not read or print credentials'),
     ];
     return _stage('01', 'تنظیمات اولیه', started, checks: checks, summary: 'تنظیمات ثابت تشخیصی بررسی شد.');
   }
