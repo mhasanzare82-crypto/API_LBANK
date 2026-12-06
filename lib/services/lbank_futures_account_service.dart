@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../security/lbank_contract_signer.dart';
+import 'lbank_network_client.dart';
 
 /// Read-only account probe for the LBank Contract API (SwapU / USDT).
 /// This service never submits, modifies, or cancels an order.
@@ -11,7 +12,8 @@ class LbankFuturesAccountService {
   LbankFuturesAccountService({
     http.Client? client,
     LbankContractSigner signer = const LbankContractSigner(),
-  })  : _client = client ?? http.Client(),
+  })  : _client = client ?? LbankNetworkClient.shared,
+        _ownsClient = client != null,
         _signer = signer;
 
   static const _baseUrl = 'https://lbkperp.lbank.com';
@@ -20,6 +22,7 @@ class LbankFuturesAccountService {
   static const _asset = 'USDT';
 
   final http.Client _client;
+  final bool _ownsClient;
   final LbankContractSigner _signer;
 
   Future<LbankFuturesAccount> testConnection({
@@ -185,7 +188,9 @@ class LbankFuturesAccountService {
     }
   }
 
-  void close() => _client.close();
+  void close() {
+    if (_ownsClient) _client.close();
+  }
 }
 
 enum LbankAccountFailure {
