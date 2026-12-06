@@ -300,7 +300,8 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
         DiagnosticStatus.warning: allChecks.where((c) => c.status == DiagnosticStatus.warning).length,
         DiagnosticStatus.blocked: allChecks.where((c) => c.status == DiagnosticStatus.blocked).length,
       };
-      final firstFailure = completed.where((stage) => stage.status == DiagnosticStatus.fail).firstOrNull;
+      final failedStages = completed.where((stage) => stage.status == DiagnosticStatus.fail).toList();
+      final firstFailure = failedStages.isEmpty ? null : failedStages.first;
       final reportChecks = <DiagnosticCheck>[
         DiagnosticCheck(id: 'RPT-01', name: 'Fifteen stages represented', status: completed.length == 14 ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: '14 diagnostic stages plus this report stage'),
         DiagnosticCheck(id: 'RPT-02', name: 'Two hundred catalog entries represented', status: allChecks.length == 187 ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: '${allChecks.length} checks before report stage'),
