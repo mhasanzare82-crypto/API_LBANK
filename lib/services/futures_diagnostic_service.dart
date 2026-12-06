@@ -218,7 +218,27 @@ class FuturesDiagnosticService {
         Uri.parse('$baseUrl/cfd/openApi/v1/pub/getTime'),
         headers: const {'Accept': 'application/json'},
       ).timeout(timeout);
-      final timeJson = _decode(timeResponse.body);
+      final timeJson = _decodeOrNull(timeResponse.body);
+      final timeHttpOk = timeResponse.statusCode >= 200 && timeResponse.statusCode < 300;
+      final timeApiOk = timeJson is Map &&
+          (timeJson['success'] == true ||
+              timeJson['result'] == true ||
+              timeJson['result']?.toString().toLowerCase() == 'true' ||
+              timeJson['error_code']?.toString() == '0');
+      if (!timeHttpOk || timeJson == null || !timeApiOk) {
+        return _stage('10', 'درخواست خصوصی حساب Futures', started,
+          status: DiagnosticStatus.blocked,
+          summary: 'پیش‌نیاز دریافت زمان سرور ناموفق بود؛ درخواست خصوصی حساب ارسال نشد.',
+          requestUrl: timeResponse.request?.url.toString(),
+          httpStatus: timeResponse.statusCode,
+          contentType: _header(timeResponse, 'content-type'),
+          server: _header(timeResponse, 'server'),
+          cfRay: _header(timeResponse, 'cf-ray'),
+          responsePreview: _preview(timeResponse.body),
+          checks: [
+            DiagnosticCheck(id: 'PRV-TIME-01', name: 'Public server-time prerequisite', status: DiagnosticStatus.fail, details: 'HTTP ${timeResponse.statusCode}'),
+          ]);
+      }
       _serverTimestamp = _extractTimestamp(timeJson);
       final timestamp = (_serverTimestamp ?? DateTime.now().millisecondsSinceEpoch).toString();
       final echostr = _signer.createEchostr();
@@ -279,6 +299,7 @@ class FuturesDiagnosticService {
         responsePreview: _preview(response.body),
         errorCode: apiCode,
         checks: [
+          DiagnosticCheck(id: 'PRV-TIME-02', name: 'Server-provided timestamp', status: _serverTimestamp == null ? DiagnosticStatus.warning : DiagnosticStatus.pass, details: _serverTimestamp == null ? 'No timestamp field found; local clock used as fallback' : 'Server timestamp used'),
           DiagnosticCheck(id: 'PRV-001', name: 'HTTP response', status: httpOk ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: 'HTTP ${response.statusCode}'),
           DiagnosticCheck(id: 'PRV-002', name: 'JSON response', status: jsonValid ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: jsonValid ? 'Valid JSON' : 'Non-JSON response'),
           DiagnosticCheck(id: 'PRV-003', name: 'API authentication/business result', status: success ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: 'API error_code: ${apiCode ?? 'not available'}'),
