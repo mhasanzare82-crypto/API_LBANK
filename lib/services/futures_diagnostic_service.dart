@@ -415,7 +415,7 @@ class FuturesDiagnosticService {
 
   String _preview(String body) {
     final safe = body
-        .replaceAll(RegExp(r'(api[_-]?key|secret[_-]?key|sign|signature)\s*[:=]\s*[^&,\s<]+', caseSensitive: false), r'$1=[REDACTED]')
+        .replaceAll(RegExp(r'''["']?(api[_-]?key|secret[_-]?key|sign|signature)["']?\s*[:=]\s*["']?[^"',&\s<]+''', caseSensitive: false), r'$1=[REDACTED]')
         .replaceAll(RegExp(r'<[^>]*>'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
