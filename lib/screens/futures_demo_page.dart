@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import '../models/futures_demo_models.dart';
 import '../services/futures_demo_market_service.dart';
@@ -30,10 +29,29 @@ class _FuturesDemoPageState extends State<FuturesDemoPage> {
  Future<void> _closePosition(DemoPosition p,[double? part]) async {
   final t=_tickers[p.symbol];if(t==null)return;final qty=(part??p.quantity).clamp(0,p.quantity);if(qty<=0)return;
   final pnl=p.unrealized(t.mark>0?t.mark:t.last)*(qty/p.quantity);final fee=qty*(t.last)*FuturesDemoStore.takerFeeRate;
-  _store.realizedPnl+=pnl;_store.feesPaid+=fee;p.quantity-=qty;_store.balance+=pnl-fee;if(p.quantity<1e-10)_store.positions.remove(p);
+  _store.realizedPnl+=pnl;_store.feesPaid+=fee;p.quantity-=qty;if(p.quantity<1e-10)_store.positions.remove(p);
   await _store.save();if(mounted)setState((){});_notify('موقعیت دمو بسته شد؛ PnL: ${_money(pnl-fee)} USDT');
  }
- void _checkTriggers(DemoTicker t){for(final p in [..._store.positions]){if(p.symbol!=t.symbol)continue;final hit=(p.takeProfit!=null&&(p.side==DemoSide.long?t.last>=p.takeProfit!:t.last<=p.takeProfit!))||(p.stopLoss!=null&&(p.side==DemoSide.long?t.last<=p.stopLoss!:t.last>=p.stopLoss!));if(hit)_closePosition(p);}}
+ void _checkTriggers(DemoTicker t){
+  for(final o in [..._store.orders]){
+   if(o.status!=DemoOrderStatus.open||o.type!=DemoOrderType.limit||o.symbol!=t.symbol)continue;
+   final crossed=o.side==DemoSide.long?t.last<=o.price:t.last>=o.price;
+   if(crossed)_fillLimit(o,t);
+  }
+  for(final p in [..._store.positions]){
+   if(p.symbol!=t.symbol)continue;
+   final hit=(p.takeProfit!=null&&(p.side==DemoSide.long?t.last>=p.takeProfit!:t.last<=p.takeProfit!))||(p.stopLoss!=null&&(p.side==DemoSide.long?t.last<=p.stopLoss!:t.last>=p.stopLoss!));
+   if(hit)_closePosition(p);
+  }
+ }
+ Future<void> _fillLimit(DemoOrder o,DemoTicker t) async {
+  if(o.status!=DemoOrderStatus.open)return;
+  final margin=o.quantity*o.price/o.leverage,fee=o.quantity*o.price*FuturesDemoStore.takerFeeRate;
+  if(margin+fee>_store.freeBalance(_tickers)){o.status=DemoOrderStatus.cancelled;await _store.save();if(mounted)setState((){});return;}
+  o.status=DemoOrderStatus.filled;_store.feesPaid+=fee;
+  _store.positions.add(DemoPosition(id:o.id,symbol:o.symbol,side:o.side,quantity:o.quantity,entryPrice:o.price,leverage:o.leverage,margin:margin,openedAt:DateTime.now().millisecondsSinceEpoch));
+  await _store.save();if(mounted)setState((){});_notify('سفارش Limit دمو در موتور محلی اجرا شد.');
+ }
  @override Widget build(BuildContext context){
   final query=_search.text.trim().toUpperCase();final shown=_all.where((t)=>t.symbol.contains(query)).toList()..sort((a,b)=>b.volume24h.compareTo(a.volume24h));
   final current=_tickers[_symbol];final upnl=_store.unrealized(_tickers);
