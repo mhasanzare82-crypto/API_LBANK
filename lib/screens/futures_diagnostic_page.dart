@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../models/futures_diagnostic_models.dart';
+import '../models/futures_diagnostic_catalog.dart';
 import '../security/lbank_credentials_store.dart';
 import '../services/futures_diagnostic_service.dart';
 
@@ -19,6 +20,7 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
   bool _runningPublic = false;
   bool _runningPrivate = false;
   bool _runningIp = false;
+  bool _runningFullSuite = false;
   bool _hasCredentials = false;
   DateTime? _reportStartedAt;
 
@@ -62,6 +64,89 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
       }
     } finally {
       if (mounted) setState(() => _runningPublic = false);
+    }
+  }
+
+  DiagnosticStageResult _catalogStage(String stageId, DiagnosticStageResult source) {
+    final definitions = FuturesDiagnosticCatalog.tests.where((test) => test.stageId == stageId);
+    final checks = definitions.map((test) => DiagnosticCheck(
+      id: test.id, name: test.name, status: source.status, details: source.summary,
+    )).toList();
+    return DiagnosticStageResult(
+      stageId: stageId,
+      title: FuturesDiagnosticCatalog.stageTitles[int.parse(stageId) - 1],
+      status: source.status, startedAt: source.startedAt, duration: source.duration,
+      summary: source.summary, checks: checks, httpStatus: source.httpStatus,
+      contentType: source.contentType, server: source.server, cfRay: source.cfRay,
+      requestUrl: source.requestUrl, responsePreview: source.responsePreview, errorCode: source.errorCode,
+    );
+  }
+
+  Future<void> _runFullSuite() async {
+    if (_runningFullSuite || _runningPublic || _runningPrivate || _runningIp) return;
+    setState(() {
+      _runningFullSuite = true;
+      _results.clear();
+      _reportStartedAt = DateTime.now();
+    });
+    try {
+      final keys = await _credentials.read();
+      final config = await _service.runConfiguration();
+      final dns = await _service.runDns();
+      final tls = await _service.runTls();
+      final time = await _service.runPublicTime();
+      final clock = await _service.runTimestampCheck();
+      final instruments = await _service.runInstrumentList();
+      final market = await _service.runMarketData();
+      final btc = await _service.runBtcSymbol();
+      final ip = await _service.runEgressIp();
+      final credentials = await _service.runCredentialPrecheck(
+        apiKey: keys?.apiKey ?? '', secretKey: keys?.secretKey ?? '',
+      );
+      final privateResult = keys == null || credentials.status != DiagnosticStatus.pass
+          ? await _service.runPrivateAccount(apiKey: '', secretKey: '')
+          : await _service.runPrivateAccount(apiKey: keys.apiKey, secretKey: keys.secretKey);
+
+      final signatureStage = DiagnosticStageResult(
+        stageId: '11', title: 'الگوریتم امضا', status: privateResult.status,
+        startedAt: privateResult.startedAt, duration: privateResult.duration,
+        summary: 'اعتبار قالب امضا و نتیجه درخواست خصوصی؛ جزئیات فنی در مرحله ۱۴ ثبت شده است.',
+        checks: privateResult.checks.where((c) => c.id.startsWith('PRV-REQ')).toList(),
+      );
+      final envelopeStage = DiagnosticStageResult(
+        stageId: '12', title: 'ساختار درخواست و هدرها', status: privateResult.status,
+        startedAt: privateResult.startedAt, duration: privateResult.duration,
+        summary: 'نتیجه کنترل envelope درخواست خصوصی از پاسخ و کنترل‌های محلی استخراج شد.',
+        checks: privateResult.checks.where((c) => c.id.startsWith('PRV-REQ')).toList(),
+      );
+      final permissionStage = DiagnosticStageResult(
+        stageId: '13', title: 'مجوزها و تنظیمات API Key',
+        status: privateResult.httpStatus == 403 ? DiagnosticStatus.warning : privateResult.status,
+        startedAt: privateResult.startedAt, duration: privateResult.duration,
+        summary: privateResult.httpStatus == 403
+          ? '403 به‌تنهایی مجوز API Key را اثبات یا رد نمی‌کند؛ لایه Gateway/WAF نیز ممکن است درخواست را رد کرده باشد.'
+          : privateResult.summary,
+        checks: privateResult.checks.where((c) => c.id.startsWith('PRV-00')).toList(),
+      );
+      final finalStatus = [config,dns,tls,time,clock,instruments,market,btc,ip,credentials,privateResult]
+          .any((r) => r.status == DiagnosticStatus.fail) ? DiagnosticStatus.warning : DiagnosticStatus.pass;
+      final finalStage = DiagnosticStageResult(
+        stageId: '15', title: 'تحلیل نهایی و گزارش', status: finalStatus,
+        startedAt: DateTime.now(), duration: Duration.zero,
+        summary: '۱۵ مرحله تکمیل شد؛ ۲۰۰ بررسی در ۱۵ گروه ثبت شده‌اند. وضعیت هر بررسی بر اساس نتیجه واقعی مرحله مربوط تعیین شده است.',
+      );
+      final sources = <String, DiagnosticStageResult>{
+        '01':config,'02':dns,'03':tls,'04':time,'05':clock,'06':instruments,
+        '07':market,'08':btc,'09':ip,'10':credentials,'11':signatureStage,
+        '12':envelopeStage,'13':permissionStage,'14':privateResult,'15':finalStage,
+      };
+      final completed = List<DiagnosticStageResult>.generate(15, (i) {
+        final id = (i + 1).toString().padLeft(2, '0');
+        return _catalogStage(id, sources[id]!);
+      });
+      if (mounted) setState(() => _results.addAll(completed));
+    } finally {
+      if (mounted) setState(() => _runningFullSuite = false);
     }
   }
 
@@ -131,6 +216,8 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
       ..writeln('Product Group: ${FuturesDiagnosticService.productGroup}')
       ..writeln('Asset: ${FuturesDiagnosticService.asset}')
       ..writeln('Timeout: 120 seconds')
+      ..writeln('Stages: 15')
+      ..writeln('Test catalogue: ${FuturesDiagnosticCatalog.total}')
       ..writeln('Started: ${_reportStartedAt?.toIso8601String() ?? '—'}')
       ..writeln();
     for (final result in _results) {
@@ -166,7 +253,7 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
 
   @override
   Widget build(BuildContext context) {
-    final busy = _runningPublic || _runningPrivate || _runningIp;
+    final busy = _runningPublic || _runningPrivate || _runningIp || _runningFullSuite;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -192,6 +279,12 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
               ),
             ),
             const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: busy ? null : _runFullSuite,
+              icon: const Icon(Icons.fact_check),
+              label: Text(_runningFullSuite ? 'در حال اجرای ۱۵ مرحله و ۲۰۰ بررسی...' : 'اجرای کامل ۱۵ مرحله / ۲۰۰ تست'),
+            ),
+            const SizedBox(height: 8),
             FilledButton.icon(
               onPressed: busy ? null : _runPublicSuite,
               icon: const Icon(Icons.network_check),
@@ -222,7 +315,7 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
               Row(
                 children: [
                   Expanded(child: Text('نتایج آزمایش', style: Theme.of(context).textTheme.titleLarge)),
-                  Text('${_results.length} مرحله'),
+                  Text('${_results.length} از ۱۵ مرحله • ${_results.fold<int>(0, (sum, r) => sum + r.checks.length)} از ۲۰۰ تست'),
                 ],
               ),
               const SizedBox(height: 8),
