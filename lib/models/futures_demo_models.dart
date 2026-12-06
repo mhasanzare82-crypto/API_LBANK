@@ -30,13 +30,14 @@ class DemoPosition {
 }
 
 class DemoOrder {
-  DemoOrder({required this.id,required this.symbol,required this.side,required this.type,required this.quantity,required this.price,required this.leverage,required this.status,required this.createdAt});
+  DemoOrder({required this.id,required this.symbol,required this.side,required this.type,required this.quantity,required this.price,required this.leverage,required this.status,required this.createdAt,this.takeProfit,this.stopLoss});
   final String id,symbol;
   final DemoSide side;
   final DemoOrderType type;
   final double quantity,price,leverage;
   DemoOrderStatus status;
   final int createdAt;
-  Map<String,dynamic> toJson()=>{'id':id,'symbol':symbol,'side':side.name,'type':type.name,'quantity':quantity,'price':price,'leverage':leverage,'status':status.name,'createdAt':createdAt};
-  factory DemoOrder.fromJson(Map<String,dynamic> j)=>DemoOrder(id:j['id'].toString(),symbol:j['symbol'].toString(),side:DemoSide.values.byName(j['side']),type:DemoOrderType.values.byName(j['type']),quantity:_n(j['quantity']),price:_n(j['price']),leverage:_n(j['leverage']),status:DemoOrderStatus.values.byName(j['status']),createdAt:(j['createdAt'] as num).toInt());
+  final double? takeProfit, stopLoss;
+  Map<String,dynamic> toJson()=>{'id':id,'symbol':symbol,'side':side.name,'type':type.name,'quantity':quantity,'price':price,'leverage':leverage,'status':status.name,'createdAt':createdAt,'takeProfit':takeProfit,'stopLoss':stopLoss};
+  factory DemoOrder.fromJson(Map<String,dynamic> j)=>DemoOrder(id:j['id'].toString(),symbol:j['symbol'].toString(),side:DemoSide.values.byName(j['side']),type:DemoOrderType.values.byName(j['type']),quantity:_n(j['quantity']),price:_n(j['price']),leverage:_n(j['leverage']),status:DemoOrderStatus.values.byName(j['status']),createdAt:(j['createdAt'] as num).toInt(),takeProfit:j['takeProfit']==null?null:_n(j['takeProfit']),stopLoss:j['stopLoss']==null?null:_n(j['stopLoss']));
 }
