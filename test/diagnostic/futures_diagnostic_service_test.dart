@@ -107,6 +107,41 @@ void main() {
     service.close();
   });
 
+  test('private HTML 403 is captured with Cloudflare metadata and no account data parsing', () async {
+    final client = _FakeClient([
+      http.Response(
+        '{"success":true,"result":"true","error_code":0,"data":1796472000123}',
+        200,
+        headers: {'content-type': 'application/json'},
+      ),
+      http.Response(
+        '<html><title>Access denied</title><body>Forbidden</body></html>',
+        403,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'server': 'cloudflare',
+          'cf-ray': 'private-diagnostic-ray',
+        },
+      ),
+    ]);
+    final service = FuturesDiagnosticService(client: client);
+
+    final result = await service.runPrivateAccount(
+      apiKey: 'masked-test-key',
+      secretKey: 'masked-test-secret',
+    );
+
+    expect(result.status, DiagnosticStatus.fail);
+    expect(result.httpStatus, 403);
+    expect(result.contentType, contains('text/html'));
+    expect(result.server, 'cloudflare');
+    expect(result.cfRay, 'private-diagnostic-ray');
+    expect(result.responsePreview, contains('Access denied'));
+    expect(client.requests, hasLength(2));
+    expect(client.requests.last.url.path, '/cfd/openApi/v1/prv/account');
+    service.close();
+  });
+
   test('report finds the first failed stage', () {
     final now = DateTime.now();
     final report = DiagnosticReport(startedAt: now, results: [
