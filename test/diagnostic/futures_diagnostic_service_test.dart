@@ -75,6 +75,7 @@ void main() {
 
     final result = await service.runInstrumentList();
 
+    expect(result.stageId, '10');
     expect(result.status, DiagnosticStatus.fail);
     expect(result.httpStatus, 403);
     expect(result.contentType, contains('text/html'));
