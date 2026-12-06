@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:exm1/models/futures_diagnostic_models.dart';
 import 'package:exm1/services/futures_diagnostic_service.dart';
+import 'package:exm1/security/lbank_contract_signer.dart';
 
 void main() {
   test('configuration stage preserves the V2 read-only contract', () async {
@@ -75,7 +76,7 @@ void main() {
 
     final result = await service.runInstrumentList();
 
-    expect(result.stageId, '10');
+    expect(result.stageId, '06');
     expect(result.status, DiagnosticStatus.fail);
     expect(result.httpStatus, 403);
     expect(result.contentType, contains('text/html'));
@@ -140,6 +141,131 @@ void main() {
     expect(result.responsePreview, contains('Access denied'));
     expect(client.requests, hasLength(2));
     expect(client.requests.last.url.path, '/cfd/openApi/v1/prv/account');
+    service.close();
+  });
+
+
+  test('egress IP diagnostic reads an IP without routing LBank traffic through it', () async {
+    final client = _FakeClient([
+      http.Response('{"ip":"203.0.113.8"}', 200, headers: {'content-type': 'application/json'}),
+    ]);
+    final service = FuturesDiagnosticService(client: client);
+
+    final result = await service.runEgressIp();
+
+    expect(result.status, DiagnosticStatus.pass);
+    expect(result.summary, contains('203.0.113.8'));
+    expect(client.requests.single.url.host, 'api.ipify.org');
+    expect(client.requests.single.method, 'GET');
+    service.close();
+  });
+
+  test('HMAC signature follows sorted MD5-uppercase then HMAC-SHA256 contract', () {
+    const signer = LbankContractSigner();
+    final signature = signer.signHmacSha256(
+      parameters: const {'api_key': 'sample-key', 'asset': 'USDT', 'productGroup': 'SwapU'},
+      secretKey: 'sample-secret',
+      timestamp: '1665990154559',
+      echostr: 'echostr123456789012345678901234567890',
+    );
+
+    expect(signature, 'f6c85380373f8a07a9883059fde1f8538e2146afb0db1fba4b9a4e6cc1facb88');
+  });
+
+  test('private account request validates headers and signed JSON envelope', () async {
+    final client = _FakeClient([
+      http.Response('{"success":true,"error_code":0,"data":1796472000123}', 200,
+          headers: {'content-type': 'application/json'}),
+      http.Response('{"success":true,"error_code":0,"result":true,"data":{"asset":"USDT"}}', 200,
+          headers: {'content-type': 'application/json'}),
+    ]);
+    final service = FuturesDiagnosticService(client: client);
+
+    final result = await service.runPrivateAccount(apiKey: 'sample-key', secretKey: 'sample-secret');
+
+    expect(result.status, DiagnosticStatus.pass);
+    expect(client.requests, hasLength(2));
+    final request = client.requests.last as http.Request;
+    final body = jsonDecode(request.body) as Map<String, dynamic>;
+    expect(request.method, 'POST');
+    expect(request.url.path, '/cfd/openApi/v1/prv/account');
+    expect(request.headers['content-type'], contains('application/json'));
+    expect(request.headers['timestamp'], body['timestamp']);
+    expect(request.headers['signature_method'], body['signature_method']);
+    expect(request.headers['echostr'], body['echostr']);
+    expect(body['api_key'], 'sample-key');
+    expect(body['asset'], 'USDT');
+    expect(body['productGroup'], 'SwapU');
+    expect(body['sign'], matches(RegExp(r'^[a-f0-9]{64}
+    final now = DateTime.now();
+    final report = DiagnosticReport(startedAt: now, results: [
+      DiagnosticStageResult(
+        stageId: '01',
+        title: 'Configuration',
+        status: DiagnosticStatus.pass,
+        startedAt: now,
+        duration: Duration.zero,
+      ),
+      DiagnosticStageResult(
+        stageId: '02',
+        title: 'DNS',
+        status: DiagnosticStatus.fail,
+        startedAt: now,
+        duration: Duration.zero,
+      ),
+      DiagnosticStageResult(
+        stageId: '03',
+        title: 'TLS',
+        status: DiagnosticStatus.blocked,
+        startedAt: now,
+        duration: Duration.zero,
+      ),
+    ]);
+
+    expect(report.firstFailure?.stageId, '02');
+  });
+}
+
+class _FakeClient extends http.BaseClient {
+  _FakeClient(this._responses);
+
+  final List<http.Response> _responses;
+  final List<http.BaseRequest> requests = [];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requests.add(request);
+    if (_responses.isEmpty) {
+      throw StateError('Unexpected extra request: ${request.url}');
+    }
+    final response = _responses.removeAt(0);
+    return http.StreamedResponse(
+      Stream<List<int>>.value(utf8.encode(response.body)),
+      response.statusCode,
+      headers: response.headers,
+      request: request,
+    );
+  }
+}
+)));
+    expect(result.checks.any((c) => c.id == 'PRV-REQ-06' && c.status == DiagnosticStatus.pass), isTrue);
+    service.close();
+  });
+
+  test('private API permission errors are explained without exposing credentials', () async {
+    final client = _FakeClient([
+      http.Response('{"success":true,"error_code":0,"data":1796472000123}', 200,
+          headers: {'content-type': 'application/json'}),
+      http.Response('{"success":false,"error_code":10009,"msg":"No permission"}', 200,
+          headers: {'content-type': 'application/json'}),
+    ]);
+    final service = FuturesDiagnosticService(client: client);
+
+    final result = await service.runPrivateAccount(apiKey: 'sample-key', secretKey: 'sample-secret');
+
+    expect(result.status, DiagnosticStatus.fail);
+    expect(result.summary, contains('مجوز لازم'));
+    expect(result.responsePreview, isNot(contains('sample-secret')));
     service.close();
   });
 
