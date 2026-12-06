@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'lbank_network_client.dart';
+
 class LbankFutureInstrument {
   const LbankFutureInstrument({
     required this.symbol,
@@ -39,11 +41,13 @@ class LbankFutureInstrument {
 
 class LbankFuturesMarketService {
   LbankFuturesMarketService({http.Client? client})
-      : _client = client ?? http.Client();
+      : _client = client ?? LbankNetworkClient.shared,
+        _ownsClient = client != null;
 
   static const _baseUrl = 'https://lbkperp.lbank.com';
   static const productGroup = 'SwapU';
   final http.Client _client;
+  final bool _ownsClient;
 
   Future<List<LbankFutureInstrument>> fetchActiveUsdtContracts() async {
     final instrumentUri = Uri.parse(
@@ -111,5 +115,7 @@ class LbankFuturesMarketService {
         .toList();
   }
 
-  void close() => _client.close();
+  void close() {
+    if (_ownsClient) _client.close();
+  }
 }
