@@ -62,7 +62,7 @@ void main() {
   test('HTML 403 response retains safe gateway diagnostics', () async {
     final client = _FakeClient([
       http.Response(
-        '<html><title>Forbidden</title><body>Access denied</body></html>',
+        '<html><title>Forbidden</title><body>Access denied</body><script>{"api_key":"SENSITIVE_KEY","sign":"SENSITIVE_SIGNATURE"}</script></html>',
         403,
         headers: {
           'content-type': 'text/html; charset=utf-8',
@@ -81,6 +81,8 @@ void main() {
     expect(result.server, 'cloudflare');
     expect(result.cfRay, 'diagnostic-ray-id');
     expect(result.responsePreview, contains('Forbidden'));
+    expect(result.responsePreview, isNot(contains('SENSITIVE_KEY')));
+    expect(result.responsePreview, isNot(contains('SENSITIVE_SIGNATURE')));
     expect(result.summary, contains('403'));
     service.close();
   });
