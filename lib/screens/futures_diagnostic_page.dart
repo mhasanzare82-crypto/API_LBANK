@@ -74,7 +74,9 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
       return DiagnosticStatus.blocked;
     }
     if (checks.any((check) => check.status == DiagnosticStatus.blocked ||
-        check.status == DiagnosticStatus.skipped)) return DiagnosticStatus.warning;
+        check.status == DiagnosticStatus.skipped)) {
+      return DiagnosticStatus.warning;
+    }
     return DiagnosticStatus.pass;
   }
 
@@ -106,7 +108,7 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
       status: _aggregateStatus(checks),
       startedAt: source.startedAt,
       duration: source.duration,
-      summary: '${source.summary} نتیجه مستقل این مرحله: موفق ${passed}، ناموفق ${failed}، هشدار ${warnings}، ارزیابی‌نشده ${blocked}.',
+      summary: '${source.summary} نتیجه مستقل این مرحله: موفق $passed، ناموفق $failed، هشدار $warnings، ارزیابی‌نشده $blocked.',
       checks: checks,
       httpStatus: source.httpStatus,
       contentType: source.contentType,
