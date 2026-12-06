@@ -85,6 +85,15 @@ void main() {
     service.close();
   });
 
+  test('timestamp check is warning when server time response has no timestamp field', () async {
+    final service = FuturesDiagnosticService(client: _FakeClient([]));
+    final result = await service.runTimestampCheck();
+
+    expect(result.status, DiagnosticStatus.warning);
+    expect(result.summary, contains('Timestamp'));
+    service.close();
+  });
+
   test('private account stage is blocked when credentials are missing', () async {
     final client = _FakeClient([]);
     final service = FuturesDiagnosticService(client: client);
