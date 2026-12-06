@@ -22,6 +22,7 @@ class _LbankAccountVerificationPageState
   bool _checking = false;
   bool _hasCredentials = false;
   String? _error;
+  LbankAccountException? _accountError;
   LbankFuturesAccount? _account;
 
   @override
@@ -40,6 +41,7 @@ class _LbankAccountVerificationPageState
     setState(() {
       _checking = true;
       _error = null;
+      _accountError = null;
       _account = null;
     });
     try {
@@ -57,7 +59,12 @@ class _LbankAccountVerificationPageState
       if (!mounted) return;
       setState(() => _account = account);
     } on LbankAccountException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          _accountError = error;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'خطای پیش‌بینی‌نشده هنگام بررسی حساب رخ داد.');
@@ -164,6 +171,60 @@ class _LbankAccountVerificationPageState
                           color: Theme.of(context).colorScheme.error,
                         ),
                       ),
+                    ],
+                    if (_accountError != null &&
+                        (_accountError!.httpStatus != null ||
+                            _accountError!.contentType != null ||
+                            _accountError!.responsePreview != null ||
+                            _accountError!.server != null ||
+                            _accountError!.cfRay != null)) ...[
+                      const SizedBox(height: 12),
+                      const Divider(),
+                      Text(
+                        'جزئیات تشخیصی پاسخ سرور',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      if (_accountError!.stage != null)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('مرحله درخواست'),
+                          subtitle: Text(_accountError!.stage!),
+                        ),
+                      if (_accountError!.httpStatus != null)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('وضعیت HTTP'),
+                          subtitle: Text(_accountError!.httpStatus.toString()),
+                        ),
+                      if (_accountError!.contentType != null)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Content-Type'),
+                          subtitle: SelectableText(_accountError!.contentType!),
+                        ),
+                      if (_accountError!.server != null)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Server'),
+                          subtitle: SelectableText(_accountError!.server!),
+                        ),
+                      if (_accountError!.cfRay != null)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('شناسه CF-Ray'),
+                          subtitle: SelectableText(_accountError!.cfRay!),
+                        ),
+                      if (_accountError!.responsePreview != null &&
+                          _accountError!.responsePreview!.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        const Text('خلاصه پاسخ سرور (بدون تگ‌های HTML):'),
+                        SelectableText(_accountError!.responsePreview!),
+                      ],
                     ],
                   ],
                 ),

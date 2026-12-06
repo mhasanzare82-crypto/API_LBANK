@@ -15,6 +15,7 @@ class LbankFuturesAccountService {
         _signer = signer;
 
   static const _baseUrl = 'https://lbkperp.lbank.com';
+  static const _timePath = '/cfd/openApi/v1/pub/getTime';
   static const _accountPath = '/cfd/openApi/v1/prv/account';
   static const _productGroup = 'SwapU';
   static const _asset = 'USDT';
@@ -33,7 +34,10 @@ class LbankFuturesAccountService {
       );
     }
 
-    final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
+    final timestamp = await _fetchServerTimestamp(
+      apiKey: apiKey.trim(),
+      secretKey: secretKey,
+    );
     final echostr = _signer.createEchostr();
     final parameters = <String, String>{
       'api_key': apiKey.trim(),
@@ -87,25 +91,12 @@ class LbankFuturesAccountService {
       );
     }
 
-    dynamic decoded;
-    try {
-      decoded = jsonDecode(response.body);
-    } catch (_) {
-      throw LbankAccountException(
-        'پاسخ سرور قابل‌خواندن نیست (HTTP ${response.statusCode}).',
-        kind: LbankAccountFailure.invalidResponse,
-        httpStatus: response.statusCode,
-      );
-    }
-
-    if (decoded is! Map) {
-      throw LbankAccountException(
-        'ساختار پاسخ LBank غیرمنتظره است (HTTP ${response.statusCode}).',
-        kind: LbankAccountFailure.invalidResponse,
-        httpStatus: response.statusCode,
-      );
-    }
-    final payload = Map<String, dynamic>.from(decoded);
+    final payload = _decodeSuccessfulResponse(
+      response,
+      stage: 'خواندن حساب Perpetual Futures',
+      apiKey: apiKey,
+      secretKey: secretKey,
+    );
     final code = payload['error_code']?.toString();
     final message = (payload['msg'] ?? payload['message'] ?? '').toString();
 
@@ -138,6 +129,159 @@ class LbankFuturesAccountService {
       fields: data,
       verifiedAt: DateTime.now(),
     );
+  }
+
+  Future<String> _fetchServerTimestamp({
+    required String apiKey,
+    required String secretKey,
+  }) async {
+    late http.Response response;
+    try {
+      response = await _client
+          .get(Uri.parse('$_baseUrl$_timePath'))
+          .timeout(const Duration(minutes: 2));
+    } on TimeoutException {
+      throw const LbankAccountException(
+        'دریافت زمان رسمی سرور LBank بیش از ۱۵ ثانیه طول کشید.',
+        kind: LbankAccountFailure.timeout,
+        stage: 'دریافت زمان سرور',
+      );
+    } on http.ClientException {
+      throw const LbankAccountException(
+        'ارتباط با سرویس عمومی زمان LBank برقرار نشد.',
+        kind: LbankAccountFailure.network,
+        stage: 'دریافت زمان سرور',
+      );
+    }
+
+    final payload = _decodeSuccessfulResponse(
+      response,
+      stage: 'دریافت زمان سرور',
+      apiKey: apiKey,
+      secretKey: secretKey,
+    );
+    final code = payload['error_code']?.toString();
+    final result = payload['result']?.toString().toLowerCase();
+    final success = payload['success'] == true || result == 'true' || code == '0';
+    final rawTimestamp = payload['data'];
+    final timestamp = rawTimestamp is num
+        ? rawTimestamp.toInt()
+        : int.tryParse(rawTimestamp?.toString() ?? '');
+
+    if (!success || timestamp == null || timestamp <= 0) {
+      throw LbankAccountException(
+        'پاسخ سرویس زمان LBank معتبر نیست؛ امضای درخواست حساب ساخته نشد.',
+        kind: LbankAccountFailure.invalidResponse,
+        httpStatus: response.statusCode,
+        stage: 'دریافت زمان سرور',
+        contentType: _header(response, 'content-type'),
+        responsePreview: _safePreview(
+          response.body,
+          apiKey: apiKey,
+          secretKey: secretKey,
+        ),
+        server: _header(response, 'server'),
+        cfRay: _header(response, 'cf-ray'),
+      );
+    }
+    return timestamp.toString();
+  }
+
+  Map<String, dynamic> _decodeSuccessfulResponse(
+    http.Response response, {
+    required String stage,
+    required String apiKey,
+    required String secretKey,
+  }) {
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } catch (_) {
+      final rejected = response.statusCode < 200 || response.statusCode >= 300;
+      throw LbankAccountException(
+        rejected
+            ? 'سرور LBank درخواست را رد کرد (HTTP ${response.statusCode}) و پاسخ JSON برنگرداند.'
+            : 'پاسخ سرور LBank در قالب JSON قابل‌خواندن نیست (HTTP ${response.statusCode}).',
+        kind: rejected
+            ? LbankAccountFailure.gatewayRejected
+            : LbankAccountFailure.invalidResponse,
+        httpStatus: response.statusCode,
+        stage: stage,
+        contentType: _header(response, 'content-type'),
+        responsePreview: _safePreview(
+          response.body,
+          apiKey: apiKey,
+          secretKey: secretKey,
+        ),
+        server: _header(response, 'server'),
+        cfRay: _header(response, 'cf-ray'),
+      );
+    }
+
+    if (decoded is! Map) {
+      throw LbankAccountException(
+        'ساختار پاسخ LBank غیرمنتظره است (HTTP ${response.statusCode}).',
+        kind: LbankAccountFailure.invalidResponse,
+        httpStatus: response.statusCode,
+        stage: stage,
+        contentType: _header(response, 'content-type'),
+        responsePreview: _safePreview(
+          response.body,
+          apiKey: apiKey,
+          secretKey: secretKey,
+        ),
+        server: _header(response, 'server'),
+        cfRay: _header(response, 'cf-ray'),
+      );
+    }
+
+    final payload = Map<String, dynamic>.from(decoded);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _mapApiError(
+        payload['error_code']?.toString(),
+        (payload['msg'] ?? payload['message'] ?? '').toString(),
+        response.statusCode,
+      );
+    }
+    return payload;
+  }
+
+  String? _header(http.Response response, String name) =>
+      response.headers[name.toLowerCase()];
+
+  String _safePreview(
+    String body, {
+    required String apiKey,
+    required String secretKey,
+  }) {
+    var preview = body.replaceAll(RegExp(r'<[^>]*>'), ' ');
+    preview = preview
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&#160;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&apos;', "'")
+        .replaceAll('\n', ' ')
+        .replaceAll('\r', ' ')
+        .replaceAll('\t', ' ')
+        .trim();
+    while (preview.contains('  ')) {
+      preview = preview.replaceAll('  ', ' ');
+    }
+
+    for (final credential in [apiKey, secretKey]) {
+      if (credential.isNotEmpty) {
+        preview = preview.replaceAll(
+          RegExp(RegExp.escape(credential), caseSensitive: false),
+          '[محرمانه]',
+        );
+      }
+    }
+    if (preview.length > 600) preview = '${preview.substring(0, 600)}…';
+    return preview;
   }
 
   LbankAccountException _mapApiError(
@@ -193,6 +337,7 @@ enum LbankAccountFailure {
   timeout,
   network,
   invalidResponse,
+  gatewayRejected,
   noAccountData,
   ipNotAllowed,
   invalidCredentials,
@@ -206,12 +351,22 @@ class LbankAccountException implements Exception {
     required this.kind,
     this.apiCode,
     this.httpStatus,
+    this.stage,
+    this.contentType,
+    this.responsePreview,
+    this.server,
+    this.cfRay,
   });
 
   final String message;
   final LbankAccountFailure kind;
   final String? apiCode;
   final int? httpStatus;
+  final String? stage;
+  final String? contentType;
+  final String? responsePreview;
+  final String? server;
+  final String? cfRay;
 
   @override
   String toString() => message;
