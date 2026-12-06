@@ -10,25 +10,34 @@ class MarketsPage extends StatefulWidget {
 
 class _MarketsPageState extends State<MarketsPage> {
   final LbankFuturesMarketService _service = LbankFuturesMarketService();
-  final TextEditingController _search = TextEditingController();
-  List<LbankFutureInstrument> _items = <LbankFutureInstrument>[];
+  LbankFutureInstrument? _instrument;
   bool _loading = false;
   String? _error;
+  bool _completed = false;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _probe();
   }
 
-  Future<void> _load() async {
+  Future<void> _probe() async {
+    if (_loading) return;
     setState(() {
       _loading = true;
       _error = null;
+      _completed = false;
+      _instrument = null;
     });
     try {
-      final result = await _service.fetchActiveUsdtContracts();
-      if (mounted) setState(() => _items = result);
+      // Exactly one request: GET /pub/instrument?productGroup=SwapU.
+      // No marketData, account, or order endpoint is called in this test.
+      final result = await _service.fetchBtcUsdtPerpetual();
+      if (!mounted) return;
+      setState(() {
+        _instrument = result;
+        _completed = true;
+      });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -38,95 +47,75 @@ class _MarketsPageState extends State<MarketsPage> {
 
   @override
   void dispose() {
-    _search.dispose();
     _service.close();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final query = _search.text.trim().toUpperCase();
-    final shown = _items
-        .where((item) =>
-            item.symbol.toUpperCase().contains(query) ||
-            item.name.toUpperCase().contains(query))
-        .toList();
-
     return Scaffold(
       appBar: AppBar(
-        title: const Text('بازار Futures'),
+        title: const Text('آزمایش نماد Perpetual'),
         actions: [
           IconButton(
-            onPressed: _loading ? null : _load,
+            onPressed: _loading ? null : _probe,
             icon: const Icon(Icons.refresh),
-            tooltip: 'به‌روزرسانی',
+            tooltip: 'تکرار آزمایش',
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: TextField(
-              controller: _search,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'جست‌وجوی نماد',
-                border: OutlineInputBorder(),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('نماد مورد آزمایش', style: TextStyle(fontSize: 16)),
+              const SizedBox(height: 8),
+              const Text(
+                'BTCUSDT.P',
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
               ),
-            ),
-          ),
-          if (_loading) const LinearProgressIndicator(),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  Text('خطا در دریافت بازار: $_error'),
-                  TextButton(
-                    onPressed: _loading ? null : _load,
-                    child: const Text('تلاش دوباره'),
-                  ),
-                ],
+              const SizedBox(height: 20),
+              if (_loading) ...[
+                const CircularProgressIndicator(),
+                const SizedBox(height: 12),
+                const Text('در حال درخواست از فهرست عمومی قراردادهای LBank...'),
+              ] else if (_error != null) ...[
+                const Text('درخواست با خطا مواجه شد.'),
+                const SizedBox(height: 8),
+                SelectableText(_error!, textAlign: TextAlign.center),
+              ] else if (_completed && _instrument != null) ...[
+                const Icon(Icons.check_circle, color: Colors.green, size: 36),
+                const SizedBox(height: 8),
+                const Text('نماد در پاسخ LBank پیدا شد.'),
+                const SizedBox(height: 8),
+                Text('نماد خام API: ${_instrument!.symbol}'),
+                Text('نماد نمایشی برنامه: ${_instrument!.displaySymbol}'),
+                Text('نام قرارداد: ${_instrument!.name}'),
+                Text('حداقل حجم: ${_instrument!.minOrderVolume}'),
+                Text('گام قیمت: ${_instrument!.priceTick}'),
+              ] else if (_completed) ...[
+                const Icon(Icons.search_off, size: 36),
+                const SizedBox(height: 8),
+                const Text(
+                  'درخواست موفق بود، اما BTCUSDT در فهرست قراردادهای SwapU پیدا نشد.',
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: _loading ? null : _probe,
+                child: const Text('اجرای دوباره آزمایش'),
               ),
-            ),
-          Expanded(
-            child: shown.isEmpty
-                ? Center(
-                    child: Text(
-                      _loading ? 'در حال دریافت قراردادها...' : 'نمادی برای نمایش وجود ندارد.',
-                    ),
-                  )
-                : ListView.separated(
-                    itemCount: shown.length,
-                    separatorBuilder: (context, index) =>
-                        const Divider(height: 1),
-                    itemBuilder: (context, index) {
-                      final item = shown[index];
-                      return ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.currency_exchange),
-                        ),
-                        title: Text(item.symbol),
-                        subtitle: Text(
-                          'حداقل حجم: ${item.minOrderVolume}  •  گام حجم: ${item.volumeTick}',
-                        ),
-                        trailing: const Icon(Icons.chevron_left),
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'نماد ${item.symbol} انتخاب شد؛ داده قیمت زنده هنوز به این صفحه متصل نیست.',
-                              ),
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  ),
+              const SizedBox(height: 12),
+              const Text(
+                'این آزمایش فقط اطلاعات عمومی قرارداد را می‌خواند و هیچ درخواست حساب یا سفارشی ارسال نمی‌کند.',
+                textAlign: TextAlign.center,
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
