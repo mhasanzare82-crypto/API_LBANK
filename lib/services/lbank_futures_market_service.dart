@@ -21,6 +21,10 @@ class LbankFutureInstrument {
   final num volumeTick;
   final num defaultLeverage;
 
+  String get displaySymbol => symbol.toUpperCase().endsWith('.P')
+      ? symbol.toUpperCase()
+      : '${symbol.toUpperCase()}.P';
+
   factory LbankFutureInstrument.fromJson(Map<String, dynamic> json) {
     return LbankFutureInstrument(
       symbol: (json['symbol'] ?? '').toString().toUpperCase(),
@@ -44,6 +48,28 @@ class LbankFuturesMarketService {
   static const _baseUrl = 'https://lbkperp.lbank.com';
   static const productGroup = 'SwapU';
   final http.Client _client;
+
+
+  /// One-symbol diagnostic: makes exactly one public request to the V2
+  /// instrument-list endpoint. It does not call marketData or private APIs.
+  Future<LbankFutureInstrument?> fetchBtcUsdtPerpetual() async {
+    final uri = Uri.parse(
+      '$_baseUrl/cfd/openApi/v1/pub/instrument',
+    ).replace(queryParameters: {'productGroup': productGroup});
+
+    final response = await _client.get(uri).timeout(const Duration(minutes: 2));
+    final instruments = _decodeList(response);
+    for (final raw in instruments) {
+      final instrument = LbankFutureInstrument.fromJson(raw);
+      final normalized = instrument.symbol
+          .toUpperCase()
+          .replaceAll('.P', '')
+          .replaceAll('_', '')
+          .replaceAll('-', '');
+      if (normalized == 'BTCUSDT') return instrument;
+    }
+    return null;
+  }
 
   Future<List<LbankFutureInstrument>> fetchActiveUsdtContracts() async {
     final instrumentUri = Uri.parse(
