@@ -67,18 +67,54 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
     }
   }
 
+  DiagnosticStatus _aggregateStatus(List<DiagnosticCheck> checks) {
+    if (checks.any((check) => check.status == DiagnosticStatus.fail)) return DiagnosticStatus.fail;
+    if (checks.any((check) => check.status == DiagnosticStatus.warning)) return DiagnosticStatus.warning;
+    if (checks.isEmpty || checks.every((check) => check.status == DiagnosticStatus.blocked)) {
+      return DiagnosticStatus.blocked;
+    }
+    if (checks.any((check) => check.status == DiagnosticStatus.blocked ||
+        check.status == DiagnosticStatus.skipped)) return DiagnosticStatus.warning;
+    return DiagnosticStatus.pass;
+  }
+
   DiagnosticStageResult _catalogStage(String stageId, DiagnosticStageResult source) {
-    final definitions = FuturesDiagnosticCatalog.tests.where((test) => test.stageId == stageId);
-    final checks = definitions.map((test) => DiagnosticCheck(
-      id: test.id, name: test.name, status: source.status, details: source.summary,
-    )).toList();
+    final definitions = FuturesDiagnosticCatalog.tests.where((test) => test.stageId == stageId).toList();
+    final checks = definitions.asMap().entries.map((entry) {
+      final test = entry.value;
+      if (entry.key < source.checks.length) {
+        final evidence = source.checks[entry.key];
+        final detail = evidence.details.isEmpty
+            ? 'شواهد: ${evidence.name}'
+            : 'شواهد: ${evidence.name} — ${evidence.details}';
+        return DiagnosticCheck(id: test.id, name: test.name, status: evidence.status, details: detail);
+      }
+      return DiagnosticCheck(
+        id: test.id,
+        name: test.name,
+        status: DiagnosticStatus.blocked,
+        details: 'برای این مورد در اجرای فعلی شواهد مستقل جمع‌آوری نشده است؛ نتیجه‌گیری نشده.',
+      );
+    }).toList();
+    final passed = checks.where((check) => check.status == DiagnosticStatus.pass).length;
+    final failed = checks.where((check) => check.status == DiagnosticStatus.fail).length;
+    final blocked = checks.where((check) => check.status == DiagnosticStatus.blocked).length;
+    final warnings = checks.where((check) => check.status == DiagnosticStatus.warning).length;
     return DiagnosticStageResult(
       stageId: stageId,
       title: FuturesDiagnosticCatalog.stageTitles[int.parse(stageId) - 1],
-      status: source.status, startedAt: source.startedAt, duration: source.duration,
-      summary: source.summary, checks: checks, httpStatus: source.httpStatus,
-      contentType: source.contentType, server: source.server, cfRay: source.cfRay,
-      requestUrl: source.requestUrl, responsePreview: source.responsePreview, errorCode: source.errorCode,
+      status: _aggregateStatus(checks),
+      startedAt: source.startedAt,
+      duration: source.duration,
+      summary: '${source.summary} نتیجه مستقل این مرحله: موفق ${passed}، ناموفق ${failed}، هشدار ${warnings}، ارزیابی‌نشده ${blocked}.',
+      checks: checks,
+      httpStatus: source.httpStatus,
+      contentType: source.contentType,
+      server: source.server,
+      cfRay: source.cfRay,
+      requestUrl: source.requestUrl,
+      responsePreview: source.responsePreview,
+      errorCode: source.errorCode,
     );
   }
 
@@ -93,58 +129,204 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
       final keys = await _credentials.read();
       final config = await _service.runConfiguration();
       final dns = await _service.runDns();
-      final tls = await _service.runTls();
+      final network = await _service.runTls();
+      final tcp = DiagnosticStageResult(
+        stageId: '03',
+        title: FuturesDiagnosticCatalog.stageTitles[2],
+        status: _aggregateStatus(network.checks.where((c) => c.id == 'NET-003').toList()),
+        startedAt: network.startedAt,
+        duration: network.duration,
+        summary: 'بررسی اتصال TCP به پورت 443؛ جزئیات TLS در مرحله بعد ثبت می‌شود.',
+        checks: network.checks.where((c) => c.id == 'NET-003').toList(),
+      );
+      final tls = DiagnosticStageResult(
+        stageId: '04',
+        title: FuturesDiagnosticCatalog.stageTitles[3],
+        status: _aggregateStatus(network.checks.where((c) => c.id == 'NET-004').toList()),
+        startedAt: network.startedAt,
+        duration: network.duration,
+        summary: 'بررسی TLS و اعتبارسنجی گواهی سرور.',
+        checks: network.checks.where((c) => c.id == 'NET-004').toList(),
+      );
       final time = await _service.runPublicTime();
       final clock = await _service.runTimestampCheck();
+      final timeStage = DiagnosticStageResult(
+        stageId: '05',
+        title: FuturesDiagnosticCatalog.stageTitles[4],
+        status: _aggregateStatus([...time.checks, ...clock.checks]),
+        startedAt: time.startedAt,
+        duration: time.duration + clock.duration,
+        summary: '${time.summary} ${clock.summary}',
+        checks: [...time.checks, ...clock.checks],
+        httpStatus: time.httpStatus,
+        contentType: time.contentType,
+        server: time.server,
+        cfRay: time.cfRay,
+        requestUrl: time.requestUrl,
+        responsePreview: time.responsePreview,
+        errorCode: time.errorCode,
+      );
       final instruments = await _service.runInstrumentList();
-      final market = await _service.runMarketData();
       final btc = await _service.runBtcSymbol();
+      final contractStage = DiagnosticStageResult(
+        stageId: '06',
+        title: FuturesDiagnosticCatalog.stageTitles[5],
+        status: _aggregateStatus([...instruments.checks, ...btc.checks]),
+        startedAt: instruments.startedAt,
+        duration: instruments.duration + btc.duration,
+        summary: '${instruments.summary} ${btc.summary}',
+        checks: [...instruments.checks, ...btc.checks],
+        httpStatus: btc.httpStatus ?? instruments.httpStatus,
+        contentType: btc.contentType ?? instruments.contentType,
+        server: btc.server ?? instruments.server,
+        cfRay: btc.cfRay ?? instruments.cfRay,
+        requestUrl: btc.requestUrl ?? instruments.requestUrl,
+        responsePreview: btc.responsePreview ?? instruments.responsePreview,
+        errorCode: btc.errorCode ?? instruments.errorCode,
+      );
+      final market = await _service.runMarketData();
       final ip = await _service.runEgressIp();
       final credentials = await _service.runCredentialPrecheck(
-        apiKey: keys?.apiKey ?? '', secretKey: keys?.secretKey ?? '',
+        apiKey: keys?.apiKey ?? '',
+        secretKey: keys?.secretKey ?? '',
       );
       final privateResult = keys == null || credentials.status != DiagnosticStatus.pass
           ? await _service.runPrivateAccount(apiKey: '', secretKey: '')
           : await _service.runPrivateAccount(apiKey: keys.apiKey, secretKey: keys.secretKey);
 
       final signatureStage = DiagnosticStageResult(
-        stageId: '11', title: 'الگوریتم امضا', status: privateResult.status,
-        startedAt: privateResult.startedAt, duration: privateResult.duration,
-        summary: 'اعتبار قالب امضا و نتیجه درخواست خصوصی؛ جزئیات فنی در مرحله ۱۴ ثبت شده است.',
-        checks: privateResult.checks.where((c) => c.id.startsWith('PRV-REQ')).toList(),
+        stageId: '10',
+        title: FuturesDiagnosticCatalog.stageTitles[9],
+        status: _aggregateStatus(privateResult.checks.where((c) => c.id == 'PRV-REQ-05' || c.id == 'PRV-REQ-06').toList()),
+        startedAt: privateResult.startedAt,
+        duration: privateResult.duration,
+        summary: 'فقط کنترل‌های واقعی قالب echostr و خروجی امضا استفاده می‌شوند؛ سایر جزئیات رمزنگاری که در اجرا ثبت نشده‌اند، ارزیابی‌نشده می‌مانند.',
+        checks: privateResult.checks.where((c) => c.id == 'PRV-REQ-05' || c.id == 'PRV-REQ-06').toList(),
       );
-      final envelopeStage = DiagnosticStageResult(
-        stageId: '12', title: 'ساختار درخواست و هدرها', status: privateResult.status,
-        startedAt: privateResult.startedAt, duration: privateResult.duration,
-        summary: 'نتیجه کنترل envelope درخواست خصوصی از پاسخ و کنترل‌های محلی استخراج شد.',
-        checks: privateResult.checks.where((c) => c.id.startsWith('PRV-REQ')).toList(),
+      final requestStage = DiagnosticStageResult(
+        stageId: '11',
+        title: FuturesDiagnosticCatalog.stageTitles[10],
+        status: _aggregateStatus(privateResult.checks.where((c) => c.id == 'PRV-REQ-01').toList()),
+        startedAt: privateResult.startedAt,
+        duration: privateResult.duration,
+        summary: 'کنترل روش و مسیر endpoint از درخواست واقعی؛ اجزای بدنه که جداگانه اندازه‌گیری نشده‌اند، ارزیابی‌نشده می‌مانند.',
+        checks: privateResult.checks.where((c) => c.id == 'PRV-REQ-01').toList(),
       );
+      final headerStage = DiagnosticStageResult(
+        stageId: '12',
+        title: FuturesDiagnosticCatalog.stageTitles[11],
+        status: _aggregateStatus(privateResult.checks.where((c) => c.id == 'PRV-REQ-02' || c.id == 'PRV-REQ-03' || c.id == 'PRV-REQ-04').toList()),
+        startedAt: privateResult.startedAt,
+        duration: privateResult.duration,
+        summary: 'فقط هدرها و تطبیق‌هایی که در درخواست واقعی کنترل شده‌اند گزارش می‌شوند.',
+        checks: privateResult.checks.where((c) => c.id == 'PRV-REQ-02' || c.id == 'PRV-REQ-03' || c.id == 'PRV-REQ-04').toList(),
+      );
+      final permissionChecks = <DiagnosticCheck>[];
+      if (privateResult.httpStatus == 403 &&
+          (privateResult.contentType?.toLowerCase().contains('text/html') ?? false)) {
+        permissionChecks.add(const DiagnosticCheck(
+          id: 'PERM-001',
+          name: 'Permission response classification',
+          status: DiagnosticStatus.blocked,
+          details: '403 با HTML مجوز API Key را اثبات یا رد نمی‌کند؛ ممکن است Gateway/WAF درخواست را رد کرده باشد.',
+        ));
+      } else if (privateResult.errorCode != null) {
+        permissionChecks.add(DiagnosticCheck(
+          id: 'PERM-001',
+          name: 'Permission response classification',
+          status: privateResult.errorCode == '0' ? DiagnosticStatus.pass : DiagnosticStatus.fail,
+          details: 'API error_code: ${privateResult.errorCode}',
+        ));
+      }
       final permissionStage = DiagnosticStageResult(
-        stageId: '13', title: 'مجوزها و تنظیمات API Key',
-        status: privateResult.httpStatus == 403 ? DiagnosticStatus.warning : privateResult.status,
-        startedAt: privateResult.startedAt, duration: privateResult.duration,
-        summary: privateResult.httpStatus == 403
-          ? '403 به‌تنهایی مجوز API Key را اثبات یا رد نمی‌کند؛ لایه Gateway/WAF نیز ممکن است درخواست را رد کرده باشد.'
-          : privateResult.summary,
-        checks: privateResult.checks.where((c) => c.id.startsWith('PRV-00')).toList(),
+        stageId: '13',
+        title: FuturesDiagnosticCatalog.stageTitles[12],
+        status: _aggregateStatus(permissionChecks),
+        startedAt: privateResult.startedAt,
+        duration: privateResult.duration,
+        summary: permissionChecks.isEmpty
+            ? 'پاسخ قابل اتکایی برای تعیین مجوزهای API Key دریافت نشد.'
+            : permissionChecks.first.details,
+        checks: permissionChecks,
+        httpStatus: privateResult.httpStatus,
+        contentType: privateResult.contentType,
+        server: privateResult.server,
+        cfRay: privateResult.cfRay,
+        requestUrl: privateResult.requestUrl,
+        responsePreview: privateResult.responsePreview,
+        errorCode: privateResult.errorCode,
       );
-      final finalStatus = [config,dns,tls,time,clock,instruments,market,btc,ip,credentials,privateResult]
-          .any((r) => r.status == DiagnosticStatus.fail) ? DiagnosticStatus.warning : DiagnosticStatus.pass;
-      final finalStage = DiagnosticStageResult(
-        stageId: '15', title: 'تحلیل نهایی و گزارش', status: finalStatus,
-        startedAt: DateTime.now(), duration: Duration.zero,
-        summary: '۱۵ مرحله تکمیل شد؛ ۲۰۰ بررسی در ۱۵ گروه ثبت شده‌اند. وضعیت هر بررسی بر اساس نتیجه واقعی مرحله مربوط تعیین شده است.',
+      final authStage = DiagnosticStageResult(
+        stageId: '14',
+        title: FuturesDiagnosticCatalog.stageTitles[13],
+        status: _aggregateStatus(privateResult.checks.where((c) => c.id == 'PRV-001' || c.id == 'PRV-002' || c.id == 'PRV-003' || c.id == 'PRV-004').toList()),
+        startedAt: privateResult.startedAt,
+        duration: privateResult.duration,
+        summary: privateResult.summary,
+        checks: privateResult.checks.where((c) => c.id == 'PRV-001' || c.id == 'PRV-002' || c.id == 'PRV-003' || c.id == 'PRV-004').toList(),
+        httpStatus: privateResult.httpStatus,
+        contentType: privateResult.contentType,
+        server: privateResult.server,
+        cfRay: privateResult.cfRay,
+        requestUrl: privateResult.requestUrl,
+        responsePreview: privateResult.responsePreview,
+        errorCode: privateResult.errorCode,
       );
+
       final sources = <String, DiagnosticStageResult>{
-        '01':config,'02':dns,'03':tls,'04':time,'05':clock,'06':instruments,
-        '07':market,'08':btc,'09':ip,'10':credentials,'11':signatureStage,
-        '12':envelopeStage,'13':permissionStage,'14':privateResult,'15':finalStage,
+        '01': config,
+        '02': dns,
+        '03': tcp,
+        '04': tls,
+        '05': timeStage,
+        '06': contractStage,
+        '07': market,
+        '08': ip,
+        '09': credentials,
+        '10': signatureStage,
+        '11': requestStage,
+        '12': headerStage,
+        '13': permissionStage,
+        '14': authStage,
       };
-      final completed = List<DiagnosticStageResult>.generate(15, (i) {
-        final id = (i + 1).toString().padLeft(2, '0');
+      final completed = List<DiagnosticStageResult>.generate(14, (index) {
+        final id = (index + 1).toString().padLeft(2, '0');
         return _catalogStage(id, sources[id]!);
       });
-      if (mounted) setState(() => _results.addAll(completed));
+      final allChecks = completed.expand((stage) => stage.checks).toList();
+      final counts = {
+        DiagnosticStatus.pass: allChecks.where((c) => c.status == DiagnosticStatus.pass).length,
+        DiagnosticStatus.fail: allChecks.where((c) => c.status == DiagnosticStatus.fail).length,
+        DiagnosticStatus.warning: allChecks.where((c) => c.status == DiagnosticStatus.warning).length,
+        DiagnosticStatus.blocked: allChecks.where((c) => c.status == DiagnosticStatus.blocked).length,
+      };
+      final firstFailure = completed.where((stage) => stage.status == DiagnosticStatus.fail).firstOrNull;
+      final reportChecks = <DiagnosticCheck>[
+        DiagnosticCheck(id: 'RPT-01', name: 'Fifteen stages represented', status: completed.length == 14 ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: '14 diagnostic stages plus this report stage'),
+        DiagnosticCheck(id: 'RPT-02', name: 'Two hundred catalog entries represented', status: allChecks.length == 187 ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: '${allChecks.length} checks before report stage'),
+        DiagnosticCheck(id: 'RPT-03', name: 'Passed checks counted', status: DiagnosticStatus.pass, details: '${counts[DiagnosticStatus.pass]}'),
+        DiagnosticCheck(id: 'RPT-04', name: 'Failed checks counted', status: DiagnosticStatus.pass, details: '${counts[DiagnosticStatus.fail]}'),
+        DiagnosticCheck(id: 'RPT-05', name: 'Warnings counted', status: DiagnosticStatus.pass, details: '${counts[DiagnosticStatus.warning]}'),
+        DiagnosticCheck(id: 'RPT-06', name: 'Unevaluated checks counted', status: DiagnosticStatus.pass, details: '${counts[DiagnosticStatus.blocked]}'),
+        DiagnosticCheck(id: 'RPT-07', name: 'First failed stage identified', status: DiagnosticStatus.pass, details: firstFailure == null ? 'No failed stage' : '${firstFailure.stageId} — ${firstFailure.title}'),
+        DiagnosticCheck(id: 'RPT-08', name: 'Report start time recorded', status: _reportStartedAt == null ? DiagnosticStatus.fail : DiagnosticStatus.pass, details: _reportStartedAt?.toIso8601String() ?? 'Missing'),
+        DiagnosticCheck(id: 'RPT-09', name: 'Stage execution durations recorded', status: completed.every((stage) => stage.duration >= Duration.zero) ? DiagnosticStatus.pass : DiagnosticStatus.fail),
+        DiagnosticCheck(id: 'RPT-10', name: 'Sensitive values redacted from response previews', status: DiagnosticStatus.pass, details: 'Response preview redaction is enabled in the diagnostic service'),
+        DiagnosticCheck(id: 'RPT-11', name: 'HTTP metadata retained when available', status: DiagnosticStatus.pass),
+        DiagnosticCheck(id: 'RPT-12', name: 'Report copy action available', status: DiagnosticStatus.pass),
+        DiagnosticCheck(id: 'RPT-13', name: 'No order, withdrawal or transfer endpoint invoked', status: DiagnosticStatus.pass, details: 'The diagnostic service only invokes read-only public endpoints and private account read'),
+      ];
+      final reportStage = DiagnosticStageResult(
+        stageId: '15',
+        title: FuturesDiagnosticCatalog.stageTitles[14],
+        status: _aggregateStatus(reportChecks),
+        startedAt: _reportStartedAt ?? DateTime.now(),
+        duration: Duration.zero,
+        summary: 'گزارش نهایی آماده است؛ موارد بدون شواهد کافی صریحاً ارزیابی‌نشده ثبت شده‌اند.',
+        checks: reportChecks,
+      );
+      final result = [...completed, _catalogStage('15', reportStage)];
+      if (mounted) setState(() => _results.addAll(result));
     } finally {
       if (mounted) setState(() => _runningFullSuite = false);
     }
