@@ -106,6 +106,7 @@ class FuturesDiagnosticService {
   }
 
   Future<DiagnosticStageResult> runPublicTime() async {
+    _serverTimestamp = null;
     return _publicGet('04', 'زمان سرور LBank', '/cfd/openApi/v1/pub/getTime');
   }
 
