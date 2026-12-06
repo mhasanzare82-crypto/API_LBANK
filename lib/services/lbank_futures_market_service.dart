@@ -21,6 +21,10 @@ class LbankFutureInstrument {
   final num volumeTick;
   final num defaultLeverage;
 
+  String get displaySymbol => symbol.toUpperCase().endsWith('.P')
+      ? symbol.toUpperCase()
+      : '${symbol.toUpperCase()}.P';
+
   factory LbankFutureInstrument.fromJson(Map<String, dynamic> json) {
     return LbankFutureInstrument(
       symbol: (json['symbol'] ?? '').toString().toUpperCase(),
