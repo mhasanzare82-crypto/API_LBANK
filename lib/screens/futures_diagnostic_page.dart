@@ -139,7 +139,10 @@ class _FuturesDiagnosticPageState extends State<FuturesDiagnosticPage> {
       buffer.writeln();
     }
     final failed = _results.where((r) => r.status == DiagnosticStatus.fail).toList();
-    buffer.writeln('First failed stage: ${failed.isEmpty ? 'none' : failed.first.stageId + ' - ' + failed.first.title}');
+    final firstFailure = failed.isEmpty
+        ? 'none'
+        : '${failed.first.stageId} - ${failed.first.title}';
+    buffer.writeln('First failed stage: $firstFailure');
     return buffer.toString();
   }
 
