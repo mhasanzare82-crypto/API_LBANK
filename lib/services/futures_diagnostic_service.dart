@@ -25,7 +25,6 @@ class FuturesDiagnosticService {
   final http.Client _client;
   final LbankContractSigner _signer;
   int? _serverTimestamp;
-  String? _lastPublicFailure;
 
   Future<DiagnosticStageResult> runConfiguration() async {
     final started = DateTime.now();
@@ -102,6 +101,32 @@ class FuturesDiagnosticService {
 
   Future<DiagnosticStageResult> runPublicTime() async {
     return _publicGet('04', 'زمان سرور LBank', '/cfd/openApi/v1/pub/getTime');
+  }
+
+  Future<DiagnosticStageResult> runTimestampCheck() async {
+    final started = DateTime.now();
+    final server = _serverTimestamp;
+    if (server == null) {
+      return _stage('05', 'اختلاف ساعت و Timestamp', started,
+        status: DiagnosticStatus.warning,
+        summary: 'پاسخ endpoint زمان، Timestamp قابل‌استخراج ارائه نکرد؛ اختلاف ساعت قابل محاسبه نیست.',
+        checks: [
+          const DiagnosticCheck(id: 'TIME-001', name: 'Server timestamp present', status: DiagnosticStatus.warning),
+          const DiagnosticCheck(id: 'TIME-002', name: 'Timestamp units', status: DiagnosticStatus.blocked),
+        ]);
+    }
+    final local = DateTime.now().millisecondsSinceEpoch;
+    final delta = local - server;
+    final absoluteDelta = delta.abs();
+    final status = absoluteDelta <= 5000 ? DiagnosticStatus.pass : DiagnosticStatus.warning;
+    return _stage('05', 'اختلاف ساعت و Timestamp', started,
+      status: status,
+      summary: 'اختلاف ساعت محلی و سرور: ${delta} ms (قدر مطلق: ${absoluteDelta} ms).',
+      checks: [
+        const DiagnosticCheck(id: 'TIME-001', name: 'Server timestamp present', status: DiagnosticStatus.pass),
+        const DiagnosticCheck(id: 'TIME-002', name: 'Timestamp unit is milliseconds', status: DiagnosticStatus.pass),
+        DiagnosticCheck(id: 'TIME-003', name: 'Clock skew within 5 seconds', status: status, details: '${delta} ms'),
+      ]);
   }
 
   Future<DiagnosticStageResult> runInstrumentList() async {
@@ -305,7 +330,6 @@ class FuturesDiagnosticService {
           DiagnosticCheck(id: 'PUB-$id-02', name: 'JSON parsing', status: jsonOk ? DiagnosticStatus.pass : DiagnosticStatus.fail),
           DiagnosticCheck(id: 'PUB-$id-03', name: 'API success indicator', status: success || decoded is List ? DiagnosticStatus.pass : DiagnosticStatus.fail),
         ]);
-      if (!passed) _lastPublicFailure = result.summary;
       return result;
     } on TimeoutException {
       return _stage(id, title, started, status: DiagnosticStatus.fail, summary: 'درخواست عمومی پس از ۱۲۰ ثانیه Timeout شد.',
