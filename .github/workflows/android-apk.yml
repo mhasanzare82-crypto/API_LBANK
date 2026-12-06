@@ -9,6 +9,7 @@ on:
       - feature/manual-futures-trading-v2
       - feature/futures-diagnostic-suite
       - feature/shared-lbank-network-transport
+      - feature/lbank-futures-demo-trading
   pull_request:
     branches:
       - main
@@ -38,10 +39,6 @@ jobs:
           channel: stable
           cache: true
 
-      # This repository currently contains Dart/Flutter sources but no
-      # android/ platform scaffold. Generate the standard Android host project
-      # in the runner so CI can compile an APK without committing generated
-      # Gradle wrapper/binary files to the source repository.
       - name: Generate Android platform scaffold when missing
         shell: bash
         run: |
