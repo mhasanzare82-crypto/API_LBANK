@@ -8,6 +8,7 @@ on:
       - feature/lbank-futures-secure-foundation
       - feature/manual-futures-trading-v2
       - feature/futures-diagnostic-suite
+      - feature/shared-lbank-network-transport
   pull_request:
     branches:
       - main
