@@ -121,11 +121,11 @@ class FuturesDiagnosticService {
     final status = absoluteDelta <= 5000 ? DiagnosticStatus.pass : DiagnosticStatus.warning;
     return _stage('05', 'اختلاف ساعت و Timestamp', started,
       status: status,
-      summary: 'اختلاف ساعت محلی و سرور: ${delta} ms (قدر مطلق: ${absoluteDelta} ms).',
+      summary: 'اختلاف ساعت محلی و سرور: $delta ms (قدر مطلق: $absoluteDelta ms).',
       checks: [
         const DiagnosticCheck(id: 'TIME-001', name: 'Server timestamp present', status: DiagnosticStatus.pass),
         const DiagnosticCheck(id: 'TIME-002', name: 'Timestamp unit is milliseconds', status: DiagnosticStatus.pass),
-        DiagnosticCheck(id: 'TIME-003', name: 'Clock skew within 5 seconds', status: status, details: '${delta} ms'),
+        DiagnosticCheck(id: 'TIME-003', name: 'Clock skew within 5 seconds', status: status, details: '$delta ms'),
       ]);
   }
 
