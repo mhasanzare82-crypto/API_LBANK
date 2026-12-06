@@ -196,8 +196,30 @@ void main() {
     expect(body['api_key'], 'sample-key');
     expect(body['asset'], 'USDT');
     expect(body['productGroup'], 'SwapU');
-    expect(body['sign'], matches(RegExp(r'^[a-f0-9]{64}
-    final now = DateTime.now();
+    expect(body['sign'], matches(RegExp(r'^[a-f0-9]+')));
+    expect((body['sign'] as String).length, 64);
+    expect(result.checks.any((c) => c.id == 'PRV-REQ-06' && c.status == DiagnosticStatus.pass), isTrue);
+    service.close();
+  });
+
+  test('private API permission errors are explained without exposing credentials', () async {
+    final client = _FakeClient([
+      http.Response('{"success":true,"error_code":0,"data":1796472000123}', 200,
+          headers: {'content-type': 'application/json'}),
+      http.Response('{"success":false,"error_code":10009,"msg":"No permission"}', 200,
+          headers: {'content-type': 'application/json'}),
+    ]);
+    final service = FuturesDiagnosticService(client: client);
+
+    final result = await service.runPrivateAccount(apiKey: 'sample-key', secretKey: 'sample-secret');
+
+    expect(result.status, DiagnosticStatus.fail);
+    expect(result.summary, contains('مجوز لازم'));
+    expect(result.responsePreview, isNot(contains('sample-secret')));
+    service.close();
+  });
+
+  final now = DateTime.now();
     final report = DiagnosticReport(startedAt: now, results: [
       DiagnosticStageResult(
         stageId: '01',
