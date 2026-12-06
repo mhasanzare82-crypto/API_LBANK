@@ -182,6 +182,43 @@ class FuturesDiagnosticService {
     }
   }
 
+  /// Reads the device's current public egress IP from a public IP-echo endpoint.
+  /// This is a separate diagnostic request; all LBank API traffic remains direct.
+  Future<DiagnosticStageResult> runEgressIp() async {
+    final started = DateTime.now();
+    final uri = Uri.https('api.ipify.org', '/', {'format': 'json'});
+    try {
+      final response = await _client.get(uri, headers: const {'Accept': 'application/json'}).timeout(timeout);
+      final decoded = _decodeOrNull(response.body);
+      final ip = decoded is Map ? decoded['ip']?.toString() : null;
+      final valid = ip != null && InternetAddress.tryParse(ip) != null;
+      final httpOk = response.statusCode >= 200 && response.statusCode < 300;
+      final passed = httpOk && valid;
+      return _stage('09-IP', 'IP خروجی اینترنت دستگاه', started,
+        status: passed ? DiagnosticStatus.pass : DiagnosticStatus.warning,
+        summary: passed
+            ? 'IP عمومی خروجی این اتصال: $ip. آن را با IPهای مجاز ثبت‌شده برای API Key در LBank مقایسه کن.'
+            : 'IP خروجی قابل تشخیص نبود؛ این مرحله اختیاری است و آزمایش مستقیم LBank را متوقف نمی‌کند.',
+        requestUrl: uri.toString(),
+        httpStatus: response.statusCode,
+        contentType: _header(response, 'content-type'),
+        responsePreview: valid ? 'Public egress IP: $ip' : _preview(response.body),
+        checks: [
+          DiagnosticCheck(id: 'IP-001', name: 'IP echo HTTP response', status: httpOk ? DiagnosticStatus.pass : DiagnosticStatus.warning, details: 'HTTP ${response.statusCode}'),
+          DiagnosticCheck(id: 'IP-002', name: 'Public IP parsed', status: valid ? DiagnosticStatus.pass : DiagnosticStatus.warning, details: valid ? ip : 'No valid IP returned'),
+          const DiagnosticCheck(id: 'IP-003', name: 'LBank API traffic remains direct', status: DiagnosticStatus.pass, details: 'The IP-echo endpoint is not a proxy for LBank requests'),
+        ]);
+    } on TimeoutException {
+      return _stage('09-IP', 'IP خروجی اینترنت دستگاه', started, status: DiagnosticStatus.warning,
+        summary: 'سرویس تشخیص IP پاسخ نداد؛ این مرحله اختیاری است.',
+        checks: [const DiagnosticCheck(id: 'IP-001', name: 'IP echo request', status: DiagnosticStatus.warning, details: 'Timeout')]);
+    } catch (error) {
+      return _stage('09-IP', 'IP خروجی اینترنت دستگاه', started, status: DiagnosticStatus.warning,
+        summary: 'تشخیص IP خروجی انجام نشد: ${_safeError(error)}',
+        checks: [DiagnosticCheck(id: 'IP-001', name: 'IP echo request', status: DiagnosticStatus.warning, details: _safeError(error))]);
+    }
+  }
+
   Future<DiagnosticStageResult> runCredentialPrecheck({
     required String apiKey,
     required String secretKey,
@@ -282,7 +319,7 @@ class FuturesDiagnosticService {
               (apiCode == '0' && decoded['data'] != null));
       final dataPresent = decoded is Map && decoded['data'] is Map && (decoded['data'] as Map).isNotEmpty;
       final httpOk = response.statusCode >= 200 && response.statusCode < 300;
-      final status = httpOk && jsonValid && success && dataPresent
+      final status = httpOk && jsonValid && success
           ? DiagnosticStatus.pass
           : DiagnosticStatus.fail;
       final summary = status == DiagnosticStatus.pass
@@ -300,10 +337,370 @@ class FuturesDiagnosticService {
         errorCode: apiCode,
         checks: [
           DiagnosticCheck(id: 'PRV-TIME-02', name: 'Server-provided timestamp', status: _serverTimestamp == null ? DiagnosticStatus.warning : DiagnosticStatus.pass, details: _serverTimestamp == null ? 'No timestamp field found; local clock used as fallback' : 'Server timestamp used'),
+          const DiagnosticCheck(id: 'PRV-REQ-01', name: 'HTTP method and private account endpoint', status: DiagnosticStatus.pass, details: 'POST /cfd/openApi/v1/prv/account'),
+          const DiagnosticCheck(id: 'PRV-REQ-02', name: 'JSON request content type', status: DiagnosticStatus.pass, details: 'application/json'),
+          DiagnosticCheck(id: 'PRV-REQ-03', name: 'Timestamp header/body consistency', status: body['timestamp'] == timestamp ? DiagnosticStatus.pass : DiagnosticStatus.fail),
+          DiagnosticCheck(id: 'PRV-REQ-04', name: 'Signature method header/body consistency', status: body['signature_method'] == 'HmacSHA256' ? DiagnosticStatus.pass : DiagnosticStatus.fail),
+          DiagnosticCheck(id: 'PRV-REQ-05', name: 'echostr format', status: RegExp(r'^[A-Za-z0-9]{30,40}
+          DiagnosticCheck(id: 'PRV-002', name: 'JSON response', status: jsonValid ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: jsonValid ? 'Valid JSON' : 'Non-JSON response'),
+          DiagnosticCheck(id: 'PRV-003', name: 'API authentication/business result', status: success ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: 'API error_code: ${apiCode ?? 'not available'}'),
+          DiagnosticCheck(id: 'PRV-004', name: 'Account data object', status: dataPresent ? DiagnosticStatus.pass : DiagnosticStatus.warning, details: dataPresent ? 'Data object received' : 'API accepted the request but data is absent or not an object'),
+        ]);
+    } on TimeoutException {
+      return _stage('10', 'درخواست خصوصی حساب Futures', started, status: DiagnosticStatus.fail, summary: 'درخواست خصوصی پس از ۱۲۰ ثانیه Timeout شد.',
+        checks: [const DiagnosticCheck(id: 'PRV-001', name: 'Private account request', status: DiagnosticStatus.fail, details: 'TimeoutException')]);
+    } catch (error) {
+      return _stage('10', 'درخواست خصوصی حساب Futures', started, status: DiagnosticStatus.fail, summary: _safeError(error),
+        checks: [DiagnosticCheck(id: 'PRV-001', name: 'Private account request', status: DiagnosticStatus.fail, details: _safeError(error))]);
+    }
+  }
+
+  Future<DiagnosticStageResult> _publicGet(
+    String id,
+    String title,
+    String path, {
+    Map<String, String>? query,
+  }) async {
+    final started = DateTime.now();
+    final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
+    try {
+      final response = await _client.get(uri, headers: const {'Accept': 'application/json'}).timeout(timeout);
+      final decoded = _decodeOrNull(response.body);
+      if (path == '/cfd/openApi/v1/pub/getTime') {
+        _serverTimestamp = _extractTimestamp(decoded);
+      }
+      final httpOk = response.statusCode >= 200 && response.statusCode < 300;
+      final jsonOk = decoded != null;
+      final success = decoded is Map
+          ? (decoded['success'] == true ||
+              decoded['result'] == true ||
+              decoded['result']?.toString().toLowerCase() == 'true' ||
+              decoded['error_code']?.toString() == '0')
+          : decoded is List;
+      final passed = httpOk && jsonOk && (success || decoded is List);
+      final result = _stage(id, title, started,
+        status: passed ? DiagnosticStatus.pass : DiagnosticStatus.fail,
+        summary: passed ? 'پاسخ عمومی دریافت شد.' : _publicFailureSummary(response.statusCode, _header(response, 'content-type'), decoded),
+        requestUrl: uri.toString(),
+        httpStatus: response.statusCode,
+        contentType: _header(response, 'content-type'),
+        server: _header(response, 'server'),
+        cfRay: _header(response, 'cf-ray'),
+        responsePreview: _preview(response.body),
+        checks: [
+          DiagnosticCheck(id: 'PUB-$id-01', name: 'HTTP status', status: httpOk ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: 'HTTP ${response.statusCode}'),
+          DiagnosticCheck(id: 'PUB-$id-02', name: 'JSON parsing', status: jsonOk ? DiagnosticStatus.pass : DiagnosticStatus.fail),
+          DiagnosticCheck(id: 'PUB-$id-03', name: 'API success indicator', status: success || decoded is List ? DiagnosticStatus.pass : DiagnosticStatus.fail),
+        ]);
+      return result;
+    } on TimeoutException {
+      return _stage(id, title, started, status: DiagnosticStatus.fail, summary: 'درخواست عمومی پس از ۱۲۰ ثانیه Timeout شد.',
+        requestUrl: uri.toString(), checks: [DiagnosticCheck(id: 'PUB-$id-01', name: 'HTTP request', status: DiagnosticStatus.fail, details: 'TimeoutException')]);
+    } catch (error) {
+      return _stage(id, title, started, status: DiagnosticStatus.fail, summary: _safeError(error),
+        requestUrl: uri.toString(), checks: [DiagnosticCheck(id: 'PUB-$id-01', name: 'HTTP request', status: DiagnosticStatus.fail, details: _safeError(error))]);
+    }
+  }
+
+  DiagnosticStageResult _responseFailure(String id, String title, DateTime started, http.Response response, String code) {
+    return _stage(id, title, started, status: DiagnosticStatus.fail,
+      summary: 'HTTP ${response.statusCode}; پاسخ عمومی ناموفق بود.',
+      requestUrl: response.request?.url.toString(),
+      httpStatus: response.statusCode,
+      contentType: _header(response, 'content-type'),
+      server: _header(response, 'server'),
+      cfRay: _header(response, 'cf-ray'),
+      responsePreview: _preview(response.body),
+      errorCode: code);
+  }
+
+  DiagnosticStageResult _stage(
+    String id,
+    String title,
+    DateTime started, {
+    DiagnosticStatus status = DiagnosticStatus.pass,
+    required String summary,
+    List<DiagnosticCheck> checks = const [],
+    int? httpStatus,
+    String? contentType,
+    String? server,
+    String? cfRay,
+    String? requestUrl,
+    String? responsePreview,
+    String? errorCode,
+  }) => DiagnosticStageResult(
+    stageId: id,
+    title: title,
+    status: status,
+    startedAt: started,
+    duration: DateTime.now().difference(started),
+    summary: summary,
+    checks: checks,
+    httpStatus: httpStatus,
+    contentType: contentType,
+    server: server,
+    cfRay: cfRay,
+    requestUrl: requestUrl,
+    responsePreview: responsePreview,
+    errorCode: errorCode,
+  );
+
+  dynamic _decode(String body) => jsonDecode(body);
+  dynamic _decodeOrNull(String body) {
+    try { return jsonDecode(body); } catch (_) { return null; }
+  }
+
+  List<Map<String, dynamic>> _asList(dynamic value) {
+    dynamic payload = value;
+    if (payload is Map) payload = payload['data'] ?? payload['result'] ?? payload['dataList'];
+    if (payload is Map) payload = payload['list'] ?? payload['rows'] ?? payload['data'];
+    if (payload is! List) return const [];
+    return payload.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  int? _extractTimestamp(dynamic value) {
+    if (value is! Map) return null;
+    final candidates = [value['data'], value['ts'], value['timestamp']];
+    for (final candidate in candidates) {
+      final parsed = int.tryParse(candidate?.toString() ?? '');
+      if (parsed != null && parsed > 1000000000000) return parsed;
+    }
+    return null;
+  }
+
+  String? _header(http.Response response, String key) {
+    for (final entry in response.headers.entries) {
+      if (entry.key.toLowerCase() == key.toLowerCase()) return entry.value;
+    }
+    return null;
+  }
+
+  String _preview(String body) {
+    final safe = body
+        .replaceAll(RegExp(r'''["']?(api[_-]?key|secret[_-]?key|sign|signature)["']?\s*[:=]\s*["']?[^"',&\s<]+''', caseSensitive: false), r'$1=[REDACTED]')
+        .replaceAll(RegExp(r'<[^>]*>'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return safe.length <= 1200 ? safe : '${safe.substring(0, 1200)}…';
+  }
+
+  String _safeError(Object error) {
+    final text = error.toString();
+    return text.length <= 500 ? text : text.substring(0, 500);
+  }
+
+  String _publicFailureSummary(int status, String? contentType, dynamic decoded) {
+    if (status == 403 && (contentType?.toLowerCase().contains('text/html') ?? false)) {
+      return 'HTTP 403 با پاسخ HTML؛ احتمال مسدودسازی در لایه Gateway/WAF وجود دارد. منشأ دقیق فقط از روی این کد قطعی نیست.';
+    }
+    if (decoded == null) return 'پاسخ JSON معتبر نیست (HTTP $status).';
+    return 'درخواست عمومی موفق نبود (HTTP $status).';
+  }
+
+  String _privateFailureSummary(int status, String? contentType, String? code, dynamic decoded) {
+    if (status == 403 && (contentType?.toLowerCase().contains('text/html') ?? false)) {
+      return 'HTTP 403 با پاسخ HTML؛ درخواست در لایه HTTP رد شده است. این پاسخ به‌تنهایی خطای API Key یا امضا را اثبات نمی‌کند.';
+    }
+    if (decoded == null) return 'پاسخ JSON معتبر نیست (HTTP $status).';
+    final meaning = _apiErrorDescription(code);
+    return 'پاسخ خصوصی ناموفق است؛ API error_code: ${code ?? 'نامشخص'}${meaning == null ? '' : ' — $meaning'} (HTTP $status).';
+  }
+
+  String? _apiErrorDescription(String? code) {
+    const descriptions = {
+      '65': 'IP مجاز برای این API Key پذیرفته نشده است.',
+      '10001': 'همگام‌سازی احراز هویت ناموفق است.',
+      '10002': 'پارامترهای احراز هویت ناقص‌اند.',
+      '10003': 'اعتبارسنجی احراز هویت یا امضا ناموفق است.',
+      '10004': 'درخواست از دید سرور منقضی یا Timeout شده است.',
+      '10005': 'پارامتر نامعتبر است.',
+      '10006': 'مسیر API برای این دسترسی باز نیست.',
+      '10007': 'احراز هویت ناموفق است.',
+      '10008': 'API Key در سامانه پیدا نشد.',
+      '10009': 'API Key مجوز لازم برای این endpoint را ندارد.',
+      '10010': 'امضای درخواست نامعتبر است.',
+      '10011': 'درخواست تکراری تشخیص داده شده است.',
+      '10012': 'محدودیت تعداد درخواست رعایت نشده است.',
+      '176': 'API Key نامعتبر است.',
+      '177': 'API Key منقضی شده است.',
+    };
+    return descriptions[code];
+  }
+
+  void close() => _client.close();
+}
+).hasMatch(echostr) ? DiagnosticStatus.pass : DiagnosticStatus.fail),
+          DiagnosticCheck(id: 'PRV-REQ-06', name: 'HMAC-SHA256 signature format', status: RegExp(r'^[a-f0-9]{64}
+          DiagnosticCheck(id: 'PRV-002', name: 'JSON response', status: jsonValid ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: jsonValid ? 'Valid JSON' : 'Non-JSON response'),
+          DiagnosticCheck(id: 'PRV-003', name: 'API authentication/business result', status: success ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: 'API error_code: ${apiCode ?? 'not available'}'),
+          DiagnosticCheck(id: 'PRV-004', name: 'Account data object', status: dataPresent ? DiagnosticStatus.pass : DiagnosticStatus.warning, details: dataPresent ? 'Data object received' : 'API accepted the request but data is absent or not an object'),
+        ]);
+    } on TimeoutException {
+      return _stage('10', 'درخواست خصوصی حساب Futures', started, status: DiagnosticStatus.fail, summary: 'درخواست خصوصی پس از ۱۲۰ ثانیه Timeout شد.',
+        checks: [const DiagnosticCheck(id: 'PRV-001', name: 'Private account request', status: DiagnosticStatus.fail, details: 'TimeoutException')]);
+    } catch (error) {
+      return _stage('10', 'درخواست خصوصی حساب Futures', started, status: DiagnosticStatus.fail, summary: _safeError(error),
+        checks: [DiagnosticCheck(id: 'PRV-001', name: 'Private account request', status: DiagnosticStatus.fail, details: _safeError(error))]);
+    }
+  }
+
+  Future<DiagnosticStageResult> _publicGet(
+    String id,
+    String title,
+    String path, {
+    Map<String, String>? query,
+  }) async {
+    final started = DateTime.now();
+    final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
+    try {
+      final response = await _client.get(uri, headers: const {'Accept': 'application/json'}).timeout(timeout);
+      final decoded = _decodeOrNull(response.body);
+      if (path == '/cfd/openApi/v1/pub/getTime') {
+        _serverTimestamp = _extractTimestamp(decoded);
+      }
+      final httpOk = response.statusCode >= 200 && response.statusCode < 300;
+      final jsonOk = decoded != null;
+      final success = decoded is Map
+          ? (decoded['success'] == true ||
+              decoded['result'] == true ||
+              decoded['result']?.toString().toLowerCase() == 'true' ||
+              decoded['error_code']?.toString() == '0')
+          : decoded is List;
+      final passed = httpOk && jsonOk && (success || decoded is List);
+      final result = _stage(id, title, started,
+        status: passed ? DiagnosticStatus.pass : DiagnosticStatus.fail,
+        summary: passed ? 'پاسخ عمومی دریافت شد.' : _publicFailureSummary(response.statusCode, _header(response, 'content-type'), decoded),
+        requestUrl: uri.toString(),
+        httpStatus: response.statusCode,
+        contentType: _header(response, 'content-type'),
+        server: _header(response, 'server'),
+        cfRay: _header(response, 'cf-ray'),
+        responsePreview: _preview(response.body),
+        checks: [
+          DiagnosticCheck(id: 'PUB-$id-01', name: 'HTTP status', status: httpOk ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: 'HTTP ${response.statusCode}'),
+          DiagnosticCheck(id: 'PUB-$id-02', name: 'JSON parsing', status: jsonOk ? DiagnosticStatus.pass : DiagnosticStatus.fail),
+          DiagnosticCheck(id: 'PUB-$id-03', name: 'API success indicator', status: success || decoded is List ? DiagnosticStatus.pass : DiagnosticStatus.fail),
+        ]);
+      return result;
+    } on TimeoutException {
+      return _stage(id, title, started, status: DiagnosticStatus.fail, summary: 'درخواست عمومی پس از ۱۲۰ ثانیه Timeout شد.',
+        requestUrl: uri.toString(), checks: [DiagnosticCheck(id: 'PUB-$id-01', name: 'HTTP request', status: DiagnosticStatus.fail, details: 'TimeoutException')]);
+    } catch (error) {
+      return _stage(id, title, started, status: DiagnosticStatus.fail, summary: _safeError(error),
+        requestUrl: uri.toString(), checks: [DiagnosticCheck(id: 'PUB-$id-01', name: 'HTTP request', status: DiagnosticStatus.fail, details: _safeError(error))]);
+    }
+  }
+
+  DiagnosticStageResult _responseFailure(String id, String title, DateTime started, http.Response response, String code) {
+    return _stage(id, title, started, status: DiagnosticStatus.fail,
+      summary: 'HTTP ${response.statusCode}; پاسخ عمومی ناموفق بود.',
+      requestUrl: response.request?.url.toString(),
+      httpStatus: response.statusCode,
+      contentType: _header(response, 'content-type'),
+      server: _header(response, 'server'),
+      cfRay: _header(response, 'cf-ray'),
+      responsePreview: _preview(response.body),
+      errorCode: code);
+  }
+
+  DiagnosticStageResult _stage(
+    String id,
+    String title,
+    DateTime started, {
+    DiagnosticStatus status = DiagnosticStatus.pass,
+    required String summary,
+    List<DiagnosticCheck> checks = const [],
+    int? httpStatus,
+    String? contentType,
+    String? server,
+    String? cfRay,
+    String? requestUrl,
+    String? responsePreview,
+    String? errorCode,
+  }) => DiagnosticStageResult(
+    stageId: id,
+    title: title,
+    status: status,
+    startedAt: started,
+    duration: DateTime.now().difference(started),
+    summary: summary,
+    checks: checks,
+    httpStatus: httpStatus,
+    contentType: contentType,
+    server: server,
+    cfRay: cfRay,
+    requestUrl: requestUrl,
+    responsePreview: responsePreview,
+    errorCode: errorCode,
+  );
+
+  dynamic _decode(String body) => jsonDecode(body);
+  dynamic _decodeOrNull(String body) {
+    try { return jsonDecode(body); } catch (_) { return null; }
+  }
+
+  List<Map<String, dynamic>> _asList(dynamic value) {
+    dynamic payload = value;
+    if (payload is Map) payload = payload['data'] ?? payload['result'] ?? payload['dataList'];
+    if (payload is Map) payload = payload['list'] ?? payload['rows'] ?? payload['data'];
+    if (payload is! List) return const [];
+    return payload.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  int? _extractTimestamp(dynamic value) {
+    if (value is! Map) return null;
+    final candidates = [value['data'], value['ts'], value['timestamp']];
+    for (final candidate in candidates) {
+      final parsed = int.tryParse(candidate?.toString() ?? '');
+      if (parsed != null && parsed > 1000000000000) return parsed;
+    }
+    return null;
+  }
+
+  String? _header(http.Response response, String key) {
+    for (final entry in response.headers.entries) {
+      if (entry.key.toLowerCase() == key.toLowerCase()) return entry.value;
+    }
+    return null;
+  }
+
+  String _preview(String body) {
+    final safe = body
+        .replaceAll(RegExp(r'''["']?(api[_-]?key|secret[_-]?key|sign|signature)["']?\s*[:=]\s*["']?[^"',&\s<]+''', caseSensitive: false), r'$1=[REDACTED]')
+        .replaceAll(RegExp(r'<[^>]*>'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return safe.length <= 1200 ? safe : '${safe.substring(0, 1200)}…';
+  }
+
+  String _safeError(Object error) {
+    final text = error.toString();
+    return text.length <= 500 ? text : text.substring(0, 500);
+  }
+
+  String _publicFailureSummary(int status, String? contentType, dynamic decoded) {
+    if (status == 403 && (contentType?.toLowerCase().contains('text/html') ?? false)) {
+      return 'HTTP 403 با پاسخ HTML؛ احتمال مسدودسازی در لایه Gateway/WAF وجود دارد. منشأ دقیق فقط از روی این کد قطعی نیست.';
+    }
+    if (decoded == null) return 'پاسخ JSON معتبر نیست (HTTP $status).';
+    return 'درخواست عمومی موفق نبود (HTTP $status).';
+  }
+
+  String _privateFailureSummary(int status, String? contentType, String? code, dynamic decoded) {
+    if (status == 403 && (contentType?.toLowerCase().contains('text/html') ?? false)) {
+      return 'HTTP 403 با پاسخ HTML؛ درخواست در لایه HTTP رد شده است. این پاسخ به‌تنهایی خطای API Key یا امضا را اثبات نمی‌کند.';
+    }
+    if (decoded == null) return 'پاسخ JSON معتبر نیست (HTTP $status).';
+    return 'پاسخ خصوصی ناموفق است؛ API error_code: ${code ?? 'نامشخص'} (HTTP $status).';
+  }
+
+  void close() => _client.close();
+}
+).hasMatch(sign) ? DiagnosticStatus.pass : DiagnosticStatus.fail),
           DiagnosticCheck(id: 'PRV-001', name: 'HTTP response', status: httpOk ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: 'HTTP ${response.statusCode}'),
           DiagnosticCheck(id: 'PRV-002', name: 'JSON response', status: jsonValid ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: jsonValid ? 'Valid JSON' : 'Non-JSON response'),
           DiagnosticCheck(id: 'PRV-003', name: 'API authentication/business result', status: success ? DiagnosticStatus.pass : DiagnosticStatus.fail, details: 'API error_code: ${apiCode ?? 'not available'}'),
-          DiagnosticCheck(id: 'PRV-004', name: 'Account data object', status: dataPresent ? DiagnosticStatus.pass : DiagnosticStatus.fail),
+          DiagnosticCheck(id: 'PRV-004', name: 'Account data object', status: dataPresent ? DiagnosticStatus.pass : DiagnosticStatus.warning, details: dataPresent ? 'Data object received' : 'API accepted the request but data is absent or not an object'),
         ]);
     } on TimeoutException {
       return _stage('10', 'درخواست خصوصی حساب Futures', started, status: DiagnosticStatus.fail, summary: 'درخواست خصوصی پس از ۱۲۰ ثانیه Timeout شد.',
