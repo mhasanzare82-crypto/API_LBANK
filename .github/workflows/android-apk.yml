@@ -9,7 +9,6 @@ on:
       - feature/manual-futures-trading-v2
       - feature/futures-diagnostic-suite
       - feature/shared-lbank-network-transport
-      - feature/lbank-futures-demo-trading
   pull_request:
     branches:
       - main
