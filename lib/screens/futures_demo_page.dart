@@ -27,7 +27,7 @@ class _FuturesDemoPageState extends State<FuturesDemoPage> {
  }
  Future<void> _cancel(DemoOrder o) async {o.status=DemoOrderStatus.cancelled;await _store.save();setState((){});}
  Future<void> _closePosition(DemoPosition p,[double? part]) async {
-  final t=_tickers[p.symbol];if(t==null)return;final qty=(part??p.quantity).clamp(0,p.quantity);if(qty<=0)return;
+  final t=_tickers[p.symbol];if(t==null)return;final qty=(part??p.quantity).clamp(0,p.quantity).toDouble();if(qty<=0)return;
   final pnl=p.unrealized(t.mark>0?t.mark:t.last)*(qty/p.quantity);final fee=qty*(t.last)*FuturesDemoStore.takerFeeRate;
   _store.realizedPnl+=pnl;_store.feesPaid+=fee;p.quantity-=qty;if(p.quantity<1e-10)_store.positions.remove(p);
   await _store.save();if(mounted)setState((){});_notify('موقعیت دمو بسته شد؛ PnL: ${_money(pnl-fee)} USDT');
@@ -60,7 +60,7 @@ class _FuturesDemoPageState extends State<FuturesDemoPage> {
    TextField(controller:_search,onChanged:(_)=>setState((){}),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),labelText:'جست‌وجوی تمام قراردادهای USDT Futures',border:OutlineInputBorder())),
    if(_loading)const LinearProgressIndicator(),
    if(_error!=null)Text('دریافت بازار ناموفق: $_error'),
-   const SizedBox(height:8),DropdownButtonFormField<String>(value:_symbol,decoration:const InputDecoration(labelText:'نماد قرارداد'),items:shown.map((t)=>DropdownMenuItem(value:t.symbol,child:Text(t.symbol))).toList(),onChanged:(v)=>setState(()=>_symbol=v)),
+   const SizedBox(height:8),DropdownButtonFormField<String>(value:shown.any((t)=>t.symbol==_symbol)?_symbol:null,decoration:const InputDecoration(labelText:'نماد قرارداد'),items:shown.map((t)=>DropdownMenuItem(value:t.symbol,child:Text(t.symbol))).toList(),onChanged:(v)=>setState(()=>_symbol=v)),
    if(current!=null)Card(child:Padding(padding:const EdgeInsets.all(12),child:Wrap(spacing:14,runSpacing:8,children:[_metric('آخرین قیمت',current.last.toString()),_metric('Mark',current.mark.toString()),_metric('تغییر ۲۴ساعته','${(current.change24h*100).toStringAsFixed(2)}٪'),_metric('Funding','${(current.fundingRate*100).toStringAsFixed(4)}٪')]))),
    const SizedBox(height:8),SegmentedButton<DemoSide>(segments:const[ButtonSegment(value:DemoSide.long,label:Text('خرید / Long')),ButtonSegment(value:DemoSide.short,label:Text('فروش / Short'))],selected:{_side},onSelectionChanged:(v)=>setState(()=>_side=v.first)),
    const SizedBox(height:8),SegmentedButton<DemoOrderType>(segments:const[ButtonSegment(value:DemoOrderType.market,label:Text('Market')),ButtonSegment(value:DemoOrderType.limit,label:Text('Limit'))],selected:{_type},onSelectionChanged:(v)=>setState(()=>_type=v.first)),
